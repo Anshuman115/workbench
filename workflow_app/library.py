@@ -92,13 +92,13 @@ def entry_record(row, include_content=True):
     data["archived"] = bool(data["archived"])
     data["image_url"] = "/assets/" + data["image_id"] if data["image_id"] else None
     data["collections"] = [r[0] for r in get_db().execute("SELECT collection_id FROM collection_entries WHERE entry_id=? ORDER BY collection_id", (data["id"],))]
-    if data["kind"] == "resource":
+    if data["kind"] in ("resource", "tool", "inspiration"):
         description = data["content"] if data["content"].strip() else data["summary"]
         data["description"] = description if include_content else description[:2000]
         data["logo_url"] = "/assets/" + data["logo_id"] if data.get("logo_id") else None
-        job = get_db().execute("SELECT state,error FROM enrichment_jobs WHERE entry_id=?", (data["id"],)).fetchone()
-        data["enrichment_state"] = job["state"] if job else "idle"
-        data["enrichment_error"] = job["error"] if job else ""
+    job = get_db().execute("SELECT state,error FROM enrichment_jobs WHERE entry_id=?", (data["id"],)).fetchone()
+    data["enrichment_state"] = job["state"] if job else "idle"
+    data["enrichment_error"] = job["error"] if job else ""
     if not include_content:
         data.pop("content", None)
     return data

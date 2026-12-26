@@ -12,7 +12,7 @@ form.addEventListener('submit', async event => {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Could not sign in');
     form.password.value = '';
-    location.replace('/');
+    location.reload();
   } catch (cause) {
     error.textContent = cause.message || 'Connection failed. Please try again.';
     error.hidden = false;

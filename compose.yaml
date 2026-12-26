@@ -82,6 +82,7 @@ services:
       WORKFLOW_MODEL_URL: ${WORKFLOW_MODEL_URL:-}
       WORKFLOW_MODEL: ${WORKFLOW_MODEL:-}
       WORKFLOW_MODEL_KEY_FILE: /run/secrets/model_key
+      WORKFLOW_MODEL_SEES_IMAGES: ${WORKFLOW_MODEL_SEES_IMAGES:-}
       WORKFLOW_ABOUT_ME: ${WORKFLOW_ABOUT_ME:-I build software.}
     secrets:
       - worker_token

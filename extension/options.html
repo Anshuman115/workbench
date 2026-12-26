@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Save to Workbench settings</title><link rel="stylesheet" href="style.css"><script type="module" src="options.js"></script></head>
+<body class="options">
+<main>
+  <h1>Connect your Workbench</h1>
+  <p class="muted">In Workbench, open Settings &amp; backups, create a key under Capture from other devices, and paste it here.</p>
+  <form id="form">
+    <label for="origin">Workbench address</label>
+    <input id="origin" type="url" placeholder="https://workbench.example.com" autocomplete="off" required>
+    <label for="key">Key</label>
+    <input id="key" type="password" autocomplete="off" required>
+    <button class="primary" type="submit">Connect</button>
+    <p id="result" class="status" role="status"></p>
+  </form>
+  <p class="muted">Click the extension, or press Alt+Shift+S, to save the page you are on. If you select text first, the text is saved as a prompt or a note. The page text goes to the AI model you set up for Workbench. To keep a page away from it, right-click the page and choose Save to Workbench without AI.</p>
+</main>
+</body>
+</html>

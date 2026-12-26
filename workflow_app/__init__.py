@@ -5,7 +5,7 @@ from flask import Flask, jsonify, request
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import collections, library, markdown_notes, portability, preferences, resource_enrichment, security, skills, storage, web
+from . import capture, collections, library, markdown_notes, portability, preferences, resource_enrichment, security, skills, storage, web
 
 
 def create_app(config=None):
@@ -30,6 +30,7 @@ def create_app(config=None):
     security.register(app)
     library.register(app)
     resource_enrichment.register(app)
+    capture.register(app)
     collections.register(app)
     preferences.register(app)
     portability.register(app)

@@ -164,6 +164,7 @@ def import_data(data, blobs):
         if logo_id is not None and (not isinstance(logo_id, str) or not ASSET_ID.fullmatch(logo_id) or (logo_id not in prepared_assets and not db.execute("SELECT 1 FROM assets WHERE id=?", (logo_id,)).fetchone())):
             abort(400, description="This library contains missing site icons. Import the ZIP export instead.")
         clean["_logo_id"] = logo_id
+        clean["_ai_off"] = row.get("enrichment_state") == "off"
         prepared_entries.append((entry_id, clean, memberships))
     available_entries = {r[0] for r in db.execute("SELECT id FROM entries")} | entry_ids
     if any(any(i not in available_entries for i in order) for _id, _data, order in prepared_collections):
