@@ -6,7 +6,7 @@ import re
 from urllib.parse import urlsplit
 
 from flask import abort, jsonify
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from .library import text
 from .model import Model, ModelError
@@ -40,9 +40,12 @@ def clean_address(value):
     return url
 
 
-def orange_picture():
+def number_picture(number):
+    """A number has one right answer. A colour does not: one model called orange something else."""
+    picture = Image.new("RGB", (320, 160), "white")
+    ImageDraw.Draw(picture).text((160, 80), number, fill="black", anchor="mm", font_size=96)
     output = io.BytesIO()
-    Image.new("RGB", (64, 64), (255, 140, 0)).save(output, format="JPEG")
+    picture.save(output, format="JPEG")
     return base64.b64encode(output.getvalue()).decode()
 
 
@@ -72,13 +75,13 @@ def register(app):
         about = text(body.get("about", ""), "description of you", 1000).strip()
         model = Model(url, name, key, timeout=45)
         try:
-            answer = model.ask("What colour is this picture? Reply with one word.", orange_picture())
+            answer = model.ask("Which number is in this picture? Reply with the number only.", number_picture("7431"))
         except ModelError as error:
             abort(400, description=f"{error} Nothing was changed.")
         settings = {"url": url, "name": name, "key": key, "about": about}
         with get_db() as db:
             db.execute("INSERT INTO settings(key,value) VALUES ('model',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (json.dumps(settings),))
-        return jsonify(**public(settings), reads_images=not model.refused_image and "orange" in answer.lower())
+        return jsonify(**public(settings), reads_images=not model.refused_image and "7431" in answer)
 
     @app.delete("/api/model")
     def remove_model():
