@@ -7,7 +7,7 @@ import pytest
 from tests.test_background_services import provider  # noqa: F401
 from tests.test_library import auth_client, image_payload
 from tests.test_resources import worker_setup
-from workflow_app.link_worker import Model, file_page
+from workflow_app.link_worker import file_page
 
 PAGE = {"description": "A test page", "text": "Everything on the page", "icons": ["https://example.com/icon.png"]}
 
@@ -28,8 +28,8 @@ def send(app, key, screenshot=False, **data):
     return response.json
 
 
-def claim(worker, wh, **body):
-    response = worker.post("/api/enrichment/worker/claim", json=body, headers=wh)
+def claim(worker, wh):
+    response = worker.post("/api/enrichment/worker/claim", json={}, headers=wh)
     return response.json if response.status_code == 200 else None
 
 
@@ -94,7 +94,7 @@ def test_a_link_from_the_phone_is_filed_but_stays_in_the_inbox(setup):
     client.post("/api/entries", json={"title": "Old", "tags": ["CLI"]}, headers=headers)
     saved = app.test_client().post("/api/capture", json={"url": "https://github.com/a/b"}, headers=key).json
     assert saved["in_inbox"] and saved["pending"] and saved["path"] == "/#inbox/" + saved["id"]
-    job = claim(worker, wh, images=True)
+    job = claim(worker, wh)
     assert job["page"] is None and job["choices"] == ["tool", "resource"] and "screenshot" not in job
     assert job["known_tags"] == ["CLI"] and job["projects"] == ["Portfolio"]
     assert complete(worker, wh, job, kind="inspiration").status_code == 400
@@ -110,7 +110,7 @@ def test_a_link_from_the_phone_is_filed_but_stays_in_the_inbox(setup):
 def test_a_page_from_the_extension_is_filed_with_its_screenshot(setup):
     app, client, _, worker, wh, key = setup
     saved = send(app, key, screenshot=True, page=PAGE)
-    job = claim(worker, wh, images=True)
+    job = claim(worker, wh)
     assert job["choices"] == ["inspiration", "tool", "resource"]
     assert job["page"] == {**PAGE, "title": "A page"} and job["screenshot"]
     assert complete(worker, wh, job, kind="inspiration", project="Made up").status_code == 200
@@ -120,12 +120,6 @@ def test_a_page_from_the_extension_is_filed_with_its_screenshot(setup):
     with app.app_context():
         from workflow_app.storage import get_db
         assert "Everything on the page" not in get_db().execute("SELECT capture FROM enrichment_jobs").fetchone()[0]
-
-
-def test_a_text_only_model_is_not_sent_the_screenshot(setup):
-    app, _, _, worker, wh, key = setup
-    send(app, key, screenshot=True, page=PAGE)
-    assert "screenshot" not in claim(worker, wh)
 
 
 def test_a_capture_does_not_wait_behind_imported_links(setup):
@@ -219,7 +213,7 @@ def test_a_library_from_before_captures_is_upgraded(tmp_path):
     assert client.post("/api/capture", json={"url": "https://example.com/new"}, headers=headers).status_code == 201
 
 
-JOB = {"url": "https://example.com/tool", "needs_title": True, "needs_description": True, "choices": ["tool", "resource"], "selection": "", "known_tags": ["cli"], "projects": ["Portfolio"]}
+JOB = {"url": "https://example.com/tool", "needs_title": True, "needs_description": True, "choices": ["tool", "resource"], "selection": "", "known_tags": ["cli"], "projects": ["Portfolio"], "about": "I build software."}
 ANSWER = {"kind": "tool", "sure": True, "title": "Tool", "description": "Does one thing.", "tags": ["cli"], "project": "Portfolio"}
 
 

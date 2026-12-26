@@ -279,10 +279,10 @@ function resourceRow(entry) {
     ? `<img class="resource-logo" src="${esc(entry.logo_url)}" alt="" width="32" height="32" loading="lazy" data-fallback="${esc(letter)}">`
     : `<span class="resource-logo resource-logo-fallback" aria-hidden="true">${esc(letter)}</span>`;
   const description = entry.description || entry.summary || entry.content || '';
-  const progress = ['pending', 'working'].includes(entry.enrichment_state) ? '<span class="resource-status">Checking link…</span>' : '';
+  const progress = state.meta.ai && ['pending', 'working'].includes(entry.enrichment_state) ? '<span class="resource-status">Checking link…</span>' : '';
   const kind = state.view === 'inbox' ? `<span>${esc(KIND_LABEL[entry.kind])}</span>` : '';
   const tags = entry.tags.length ? `<span>${entry.tags.map(esc).join(', ')}</span>` : '';
-  const retry = entry.enrichment_state === 'failed' ? `<span>Could not read this page.</span><button type="button" class="text-button" data-action="retry-link" data-entry-id="${esc(entry.id)}">Retry analysis</button>` : '';
+  const retry = entry.enrichment_state === 'failed' ? `<span>${esc(entry.enrichment_error)}</span><button type="button" class="text-button" data-action="retry-link" data-entry-id="${esc(entry.id)}">Retry analysis</button>` : '';
   const title = entry.url ? `<a href="${esc(entry.url)}" target="_blank" rel="noopener noreferrer">${esc(entry.title)}</a>` : `<strong>${esc(entry.title)}</strong>`;
   return `<article class="resource-row" data-resource-id="${esc(entry.id)}">${logo}<div class="resource-main"><div class="resource-title">${title}</div>${description ? `<p class="resource-description">${esc(description)}</p>` : ''}<div class="resource-meta">${kind}<span>${esc(host)}</span>${tags}${progress}${retry}</div></div><button type="button" class="resource-edit secondary" data-edit="${esc(entry.id)}" aria-label="Edit ${esc(entry.title)}">Edit</button></article>`;
 }
@@ -952,8 +952,47 @@ $('#settings').addEventListener('click', () => {
   $('#capture-key-new').hidden = true;
   $('#capture-key-value').value = '';
   $('#capture-key-result').textContent = '';
+  $('#model-result').textContent = '';
   openDialog('#settings-dialog');
   loadCaptureKeys();
+  loadModel();
+});
+
+function showModel(model) {
+  $('#model-url').value = model.url || '';
+  $('#model-name').value = model.name || '';
+  $('#model-about').value = model.about || '';
+  $('#model-key').value = '';
+  $('#model-key').placeholder = model.has_key ? 'Saved. Leave empty to keep it.' : '';
+  $('#model-remove').hidden = !model.configured;
+}
+
+async function loadModel() {
+  try { showModel(await api('/api/model')); }
+  catch (error) { $('#model-result').textContent = error.message; }
+}
+
+$('#model-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const result = $('#model-result');
+  const body = JSON.stringify(Object.fromEntries(new FormData(event.target)));
+  $('#model-save').disabled = true;
+  result.textContent = 'Asking the model a test question…';
+  try {
+    const model = await api('/api/model', { method: 'PUT', body });
+    showModel(model);
+    result.textContent = model.reads_images ? 'Saved. This model reads screenshots.' : 'Saved. This model reads only text, so it sorts pages without looking at the screenshot.';
+    await refresh();
+  } catch (error) { result.textContent = error.message; }
+  finally { $('#model-save').disabled = false; }
+});
+
+$('#model-remove').addEventListener('click', async () => {
+  try {
+    showModel(await api('/api/model', { method: 'DELETE' }));
+    $('#model-result').textContent = 'AI is off. New captures wait in your Inbox.';
+    await refresh();
+  } catch (error) { $('#model-result').textContent = error.message; }
 });
 
 async function loadCaptureKeys() {
@@ -1139,7 +1178,7 @@ document.addEventListener('error', event => {
 }, true);
 setInterval(async () => {
   if (document.hidden || !['resources', 'inbox'].includes(state.view) || $('dialog[open]') || document.activeElement === $('#search')) return;
-  if (!state.entries.some(entry => ['pending', 'working'].includes(entry.enrichment_state))) return;
+  if (!state.meta.ai || !state.entries.some(entry => ['pending', 'working'].includes(entry.enrichment_state))) return;
   try { await Promise.all([loadMeta(), loadEntries()]); render(); } catch (_) { /* Keep saved content visible until a manual retry. */ }
 }, 4000);
 

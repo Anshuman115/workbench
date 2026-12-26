@@ -88,7 +88,7 @@ def sorting_choices(job, entry):
     return word_choices() if json.loads(job['capture'])['selection'] else page_choices(entry)
 
 
-def sorting_details(db, job, entry, with_image):
+def sorting_details(db, job, entry):
     """What the model needs to file a capture among the tags and projects that already exist."""
     capture = json.loads(job['capture'])
     details = {
@@ -98,7 +98,7 @@ def sorting_details(db, job, entry, with_image):
         'known_tags': [row[0] for row in db.execute('SELECT value FROM entries, json_each(entries.tags) WHERE archived=0 GROUP BY value ORDER BY count(*) DESC, value LIMIT 100')],
         'projects': [row[0] for row in db.execute('SELECT name FROM projects ORDER BY name LIMIT 100')],
     }
-    if with_image and entry['image_id']:
+    if entry['image_id']:
         details['screenshot'] = small_screenshot(entry['image_id'])
     return details
 
@@ -140,9 +140,14 @@ def file_capture(db, job, entry, body):
 
 
 def register(app):
+    from . import model_settings
+
     @app.post('/api/enrichment/worker/claim')
     def claim():
-        with_image = json_body().get('images') is True
+        json_body()
+        settings = model_settings.read()
+        if not settings:
+            return '', 204
         db = get_db()
         now = int(time.time())
         with db:
@@ -157,8 +162,8 @@ def register(app):
             lease = secrets.token_urlsafe(24)
             db.execute("UPDATE enrichment_jobs SET state='working',attempts=attempts+1,lease=?,lease_until=? WHERE entry_id=?", (lease, now + 300, job['entry_id']))
             entry = db.execute('SELECT * FROM entries WHERE id=?', (job['entry_id'],)).fetchone()
-            filing = sorting_details(db, job, entry, with_image) if job['capture'] else {}
-        return jsonify(**filing,entry_id=entry['id'],url=entry['url'],project=entry['project'],title=entry['title'],description=entry['content'] or entry['summary'],needs_title=not bool(entry['title_user']),needs_description=not bool(entry['description_user']),lease=lease)
+            filing = sorting_details(db, job, entry) if job['capture'] else {}
+        return jsonify(**filing,model={name:settings[name] for name in ('url','name','key')},about=settings['about'] or model_settings.ABOUT,entry_id=entry['id'],url=entry['url'],project=entry['project'],title=entry['title'],description=entry['content'] or entry['summary'],needs_title=not bool(entry['title_user']),needs_description=not bool(entry['description_user']),lease=lease)
 
     @app.post('/api/enrichment/worker/complete')
     def complete():

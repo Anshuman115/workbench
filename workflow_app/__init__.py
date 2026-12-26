@@ -1,11 +1,26 @@
 import os
+import secrets
 from pathlib import Path
 
 from flask import Flask, jsonify, request
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from . import capture, collections, library, markdown_notes, portability, preferences, resource_enrichment, security, skills, storage, web
+from . import capture, collections, library, markdown_notes, model_settings, portability, preferences, resource_enrichment, security, skills, storage, web
+
+
+def worker_token(path):
+    """The app makes the worker's credential once and shares it through a volume only those two can read."""
+    if not path.exists():
+        draft = path.with_name(f"{path.name}.{os.getpid()}")
+        draft.touch(mode=0o600)
+        draft.write_text(secrets.token_urlsafe(32))
+        try:
+            os.link(draft, path)
+        except FileExistsError:
+            pass  # Another web process made it first.
+        draft.unlink()
+    return path.read_text().strip()
 
 
 def create_app(config=None):
@@ -23,7 +38,7 @@ def create_app(config=None):
         app.config.update(config)
     token_file = os.environ.get("WORKFLOW_ENRICHMENT_TOKEN_FILE")
     if token_file:
-        app.config["ENRICHMENT_TOKEN"] = Path(token_file).read_text().strip()
+        app.config["ENRICHMENT_TOKEN"] = worker_token(Path(token_file))
     app.config["COOKIE_NAME"] = "__Host-workflow_session" if app.config["COOKIE_SECURE"] else "workflow_session"
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
     storage.initialise(app)
@@ -31,6 +46,7 @@ def create_app(config=None):
     library.register(app)
     resource_enrichment.register(app)
     capture.register(app)
+    model_settings.register(app)
     collections.register(app)
     preferences.register(app)
     portability.register(app)

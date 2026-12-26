@@ -9,8 +9,9 @@ import secrets
 import uuid
 from urllib.parse import urlsplit
 
-from flask import abort, current_app, jsonify, request
+from flask import abort, jsonify, request
 
+from . import model_settings
 from .library import fetch_entry, insert_entry, text, timestamp, update_entry, validate_entry
 from .portability import MAX_IMAGE_BYTES, add_asset, normalise_image
 from .resource_enrichment import page_choices, word_choices
@@ -74,7 +75,7 @@ def reply(entry_id):
         project=entry["project"],
         kind=entry["kind"],
         in_inbox=in_inbox,
-        pending=bool(current_app.config.get("ENRICHMENT_TOKEN")) and row["state"] in ("pending", "working"),
+        pending=bool(model_settings.read()) and row["state"] in ("pending", "working"),
         described=row["state"] == "ready",
         choices=words + page_choices(entry),
         path="/#" + ("inbox" if in_inbox else VIEWS[entry["kind"]]) + "/" + entry_id,

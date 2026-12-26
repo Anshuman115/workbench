@@ -26,12 +26,8 @@ def test_resources_fuzzy_searches_titles_and_descriptions_with_project_filters(t
 
 
 def test_saved_link_is_claimed_and_enriched_without_a_domain_only_title(tmp_path):
-    import secrets
-    app, client, headers = auth_client(tmp_path)
-    app.config['ENRICHMENT_TOKEN'] = secrets.token_urlsafe(32)
-    worker_headers = {'Authorization':'Bearer ' + app.config['ENRICHMENT_TOKEN']}
+    app, client, headers, worker, worker_headers = worker_setup(tmp_path)
     saved = client.post('/api/entries', json={'kind':'resource','url':'https://github.com/nateherkai/human-speak'}, headers=headers).json
-    worker = app.test_client()
     claim = worker.post('/api/enrichment/worker/claim', json={}, headers=worker_headers)
     assert claim.status_code == 200
     job = claim.json
@@ -46,9 +42,13 @@ def test_saved_link_is_claimed_and_enriched_without_a_domain_only_title(tmp_path
 
 
 def worker_setup(tmp_path):
+    import json
     import secrets
+    from workflow_app.storage import get_db
     app, client, headers = auth_client(tmp_path)
     app.config['ENRICHMENT_TOKEN'] = secrets.token_urlsafe(32)
+    with app.app_context(), get_db() as db:
+        db.execute("INSERT INTO settings(key,value) VALUES ('model',?)", (json.dumps({'url':'https://ai.example/v1','name':'some-model','key':'secret','about':''}),))
     return app, client, headers, app.test_client(), {'Authorization':'Bearer ' + app.config['ENRICHMENT_TOKEN']}
 
 

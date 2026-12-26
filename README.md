@@ -21,7 +21,7 @@ Python, Flask, Gunicorn, SQLite, plain JavaScript and CSS. No frontend build ste
 | --- | --- |
 | `app` | The website |
 | `backup` | Copies the database and images into the data folder every day at 03:30 UTC |
-| `link-worker` | Describes saved links and sorts captured pages. Off unless you turn it on |
+| `link-worker` | Describes saved links and sorts captured pages. Waits until you choose a model in Settings |
 
 `DESIGN.md` says how the interface should look and behave.
 
@@ -49,13 +49,15 @@ The website shows its last copy at once and checks for changes each time you ope
 
 ## Describe links and sort captures
 
-Set `COMPOSE_PROFILES=links` and the model settings in `.env`. Any service or gateway with an OpenAI-compatible `/chat/completions` API works. The text of each page you save is sent to it.
+Open **Settings & backups** and fill in **AI model**: the API address, the model's name and the key. Any service or gateway with an OpenAI-compatible `/chat/completions` API works. **Test and save** asks the model a question first, so a wrong key or name is refused. A change applies to the next page, without a restart.
 
-A text-only model can sort everything. If your model reads images, set `WORKFLOW_MODEL_SEES_IMAGES=1` and it also looks at the screenshot, which helps with inspirations.
+The text and screenshot of each page you save are sent to the model. One that only reads text still sorts everything from the text.
+
+The address must be reachable from the Docker containers, where `localhost` means the container itself. The key is stored in the database, so it is also in the daily backups, but never in an export. The website does not show it again.
 
 ## Save from anywhere
 
-Everything is saved first and sorted afterwards, so a page is never lost if the model fails. Without `link-worker`, captures wait in the Inbox for you to sort.
+Everything is saved first and sorted afterwards, so a page is never lost if the model fails. Without a model, captures wait in the Inbox for you to sort.
 
 ### Chrome on a computer
 

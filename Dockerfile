@@ -14,6 +14,8 @@ RUN chmod -R a+rX /app
 ARG UID=10001
 ARG GID=10001
 RUN groupadd --gid "$GID" workbench && useradd --uid "$UID" --gid "$GID" --no-create-home --home-dir /tmp workbench
+# Holds the worker's credential. A new volume takes over this owner.
+RUN install -d -m 0700 -o "$UID" -g "$GID" /run/workbench
 USER workbench
 EXPOSE 8000
 CMD ["python", "-m", "gunicorn", "--bind", "0.0.0.0:8000", "--workers", "2", "--threads", "2", "--worker-class", "gthread", "--timeout", "90", "--max-requests", "1000", "--max-requests-jitter", "100", "--worker-tmp-dir", "/var/lib/workbench/tmp", "--umask", "0077", "wsgi:app"]
