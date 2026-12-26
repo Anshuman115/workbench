@@ -27,6 +27,7 @@ def initialise(app):
     root = Path(app.config["STATE_DIR"])
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     (root / "uploads").mkdir(exist_ok=True, mode=0o700)
+    (root / "tmp").mkdir(exist_ok=True, mode=0o700)  # The container's TMPDIR. Its /tmp is too small for uploads.
     with app.app_context():
         db = get_db()
         db.execute("PRAGMA journal_mode = WAL")
