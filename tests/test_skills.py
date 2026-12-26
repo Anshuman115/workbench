@@ -41,7 +41,8 @@ def test_skills_need_a_login(client):
 
 def test_prompt_keeps_its_tags_as_text_and_lists_its_other_files(client):
     login(client)
-    assert client.get("/api/workflow").json == {**WORKFLOW, "current": True}
+    answer = client.get("/api/workflow").json
+    assert answer.pop("current") and len(answer.pop("commits")) == 2 and answer == WORKFLOW
     data = client.get("/api/skills/tdd").json
     main, extra = data["files"]
     assert data["description"] == "Test first."
@@ -52,25 +53,27 @@ def test_prompt_keeps_its_tags_as_text_and_lists_its_other_files(client):
 
 def test_other_repositories_are_listed_by_folder(client):
     login(client)
-    assert client.get("/api/skills").json == {"current": True, "groups": [
+    assert client.get("/api/skills").json["groups"] == [
         {"title": "Writing", "skills": [{"skill": "plain", "does": "Short words."}]},
         {"title": "General", "skills": [{"skill": "solo", "does": ""}]},
-    ]}
+    ]
     assert [file["name"] for file in client.get("/api/skills/plain").json["files"]] == ["SKILL.md", "notes/more.md"]
 
 
-def test_a_push_shows_up_on_the_next_visit(client, repos):
+def test_a_push_shows_up_when_the_page_asks_for_the_newest_version(client, repos):
     login(client)
-    client.get("/api/skills")
-    push(repos[1], {"skills/writing/fresh/SKILL.md": "New"})
-    assert [skill["skill"] for skill in client.get("/api/skills").json["groups"][0]["skills"]] == ["fresh", "plain"]
+    before = client.get("/api/skills").json
+    push(repos[1], {"skills/writing/plain/SKILL.md": "New text"})
+    assert client.get("/api/skills").json == before
+    assert client.get("/api/skills?fetch").json["commits"] != before["commits"]
+    assert "New text" in client.get("/api/skills/plain").json["files"][0]["html"]
 
 
 def test_the_last_copy_stays_when_github_is_down(client, repos):
     login(client)
     client.get("/api/skills")
     repos[1].rename(repos[1].with_name("gone"))
-    data = client.get("/api/skills").json
+    data = client.get("/api/skills?fetch").json
     assert data["current"] is False and data["groups"][0]["skills"][0]["skill"] == "plain"
     assert client.get("/api/skills/plain").status_code == 200
 
@@ -88,7 +91,6 @@ def test_a_link_out_of_the_repository_is_not_followed(client, repos, tmp_path):
     os.symlink(tmp_path / "private.md", link)
     push(repos[1], {"skills/solo/SKILL.md": "Changed"})
     login(client)
-    client.get("/api/skills")
     assert "server secret" not in client.get("/api/skills/solo").get_data(as_text=True)
 
 

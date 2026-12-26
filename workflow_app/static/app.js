@@ -123,7 +123,7 @@ let entriesRequest = 0;
 async function loadEntries(loadMore = false) {
   const request = ++entriesRequest;
   if (showsSkills()) {
-    const flow = await api(state.view === 'workflow' ? '/api/workflow' : '/api/skills');
+    const flow = await api(skillsPath());
     const steps = [...(flow.steps || []), ...flow.groups.flatMap((group) => group.skills)];
     if (!steps.length) {
       if (request === entriesRequest) { state.flow = flow; state.skill = null; }
@@ -314,6 +314,16 @@ function renderList() {
 /* ---------- my workflow and skills ---------- */
 
 const showsSkills = () => ['workflow', 'skills'].includes(state.view);
+const skillsPath = () => state.view === 'workflow' ? '/api/workflow' : '/api/skills';
+
+/* The page already shows the last copy. This looks for a newer one on GitHub. */
+async function checkGitHub() {
+  const { view } = state;
+  try {
+    const latest = await api(skillsPath() + '?fetch');
+    if (state.view === view && JSON.stringify(latest) !== JSON.stringify(state.flow)) await refresh();
+  } catch { /* The last copy stays on screen. */ }
+}
 
 const FLOW = { width: 960, step: 152, stepHeight: 62, top: 46, option: 124, optionHeight: 54, optionTop: 148 };
 
@@ -620,6 +630,7 @@ async function showView(view, hash = '#' + view) {
   $('#sidebar-backdrop').hidden = true;
   $('#menu-toggle').setAttribute('aria-expanded', 'false');
   await refresh();
+  if (showsSkills()) checkGitHub();
 }
 
 function confirmAction(title, message, acceptLabel) {
@@ -1061,6 +1072,7 @@ window.addEventListener('hashchange', () => {
     const session = await api('/api/session');
     state.csrf = session.csrf;
     await refresh();
+    if (showsSkills()) checkGitHub();
   } catch (error) {
     status('Failed', 'failed');
     toast(error.message);
