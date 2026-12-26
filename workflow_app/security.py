@@ -55,6 +55,12 @@ def register(app):
             target = app.config["PUBLIC_ORIGIN"].rstrip("/") + request.full_path.removesuffix("?")
             return redirect(target, code=308)
         g.auth = current_session()
+        if (request.path == "/api/capture" or request.path.startswith("/api/capture/")) and "Authorization" in request.headers:
+            # No origin check: extensions have their own origin, and no website can know this key.
+            supplied = request.headers["Authorization"].removeprefix("Bearer ")
+            if not get_db().execute("SELECT 1 FROM capture_keys WHERE key_hash=?", (digest(supplied),)).fetchone():
+                return jsonify(error="This capture key was not recognised. Create a new one in Workbench settings."), 401
+            return None
         if request.method not in ("GET", "HEAD", "OPTIONS"):
             validate_origin()
         if request.path.startswith("/api/enrichment/worker/"):

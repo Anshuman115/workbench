@@ -92,13 +92,13 @@ def entry_record(row, include_content=True):
     data["archived"] = bool(data["archived"])
     data["image_url"] = "/assets/" + data["image_id"] if data["image_id"] else None
     data["collections"] = [r[0] for r in get_db().execute("SELECT collection_id FROM collection_entries WHERE entry_id=? ORDER BY collection_id", (data["id"],))]
-    if data["kind"] == "resource":
+    if data["kind"] in ("resource", "tool", "inspiration"):
         description = data["content"] if data["content"].strip() else data["summary"]
         data["description"] = description if include_content else description[:2000]
         data["logo_url"] = "/assets/" + data["logo_id"] if data.get("logo_id") else None
-        job = get_db().execute("SELECT state,error FROM enrichment_jobs WHERE entry_id=?", (data["id"],)).fetchone()
-        data["enrichment_state"] = job["state"] if job else "idle"
-        data["enrichment_error"] = job["error"] if job else ""
+    job = get_db().execute("SELECT state,error FROM enrichment_jobs WHERE entry_id=?", (data["id"],)).fetchone()
+    data["enrichment_state"] = job["state"] if job else "idle"
+    data["enrichment_error"] = job["error"] if job else ""
     if not include_content:
         data.pop("content", None)
     return data
@@ -304,6 +304,7 @@ def register(app):
 
     @app.get("/api/meta")
     def metadata():
+        from .model_settings import read as read_model
         db = get_db()
         total = db.execute("SELECT count(*) FROM entries WHERE archived=0").fetchone()[0]
         tags = db.execute("SELECT DISTINCT value FROM entries, json_each(entries.tags) WHERE archived=0 ORDER BY value COLLATE NOCASE").fetchall()
@@ -315,4 +316,4 @@ def register(app):
         projects = db.execute("SELECT name FROM projects ORDER BY name COLLATE NOCASE").fetchall()
         project_counts = {row[0]: row[1] for row in db.execute("SELECT p.name, count(e.id) FROM projects p LEFT JOIN entries e ON e.project=p.name COLLATE NOCASE AND e.archived=0 GROUP BY p.name")}
         stats = {"total": total, "inbox": db.execute("SELECT count(*) FROM entries WHERE archived=0 AND status='inbox'").fetchone()[0], "favorites": db.execute("SELECT count(*) FROM entries WHERE archived=0 AND favorite=1").fetchone()[0], "archived": db.execute("SELECT count(*) FROM entries WHERE archived=1").fetchone()[0]}
-        return jsonify(kinds=KINDS, statuses=STATUSES, stats=stats, tags=[r[0] for r in tags], counts=counts, project_counts=project_counts, folders=[r[0] for r in folders], projects=[r[0] for r in projects], deferred={"project_starters": "Project starters are not built yet. Nothing to save here until the structure exists."})
+        return jsonify(ai=bool(read_model()), kinds=KINDS, statuses=STATUSES, stats=stats, tags=[r[0] for r in tags], counts=counts, project_counts=project_counts, folders=[r[0] for r in folders], projects=[r[0] for r in projects], deferred={"project_starters": "Project starters are not built yet. Nothing to save here until the structure exists."})

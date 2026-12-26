@@ -60,6 +60,7 @@ def initialise(app):
             );
             CREATE TABLE IF NOT EXISTS enrichment_jobs (entry_id TEXT PRIMARY KEY REFERENCES entries(id), url TEXT NOT NULL, state TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, next_attempt INTEGER NOT NULL DEFAULT 0, lease TEXT NOT NULL DEFAULT '', lease_until INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '');
             CREATE TABLE IF NOT EXISTS projects (name TEXT PRIMARY KEY COLLATE NOCASE);
+            CREATE TABLE IF NOT EXISTS capture_keys (id TEXT PRIMARY KEY, name TEXT NOT NULL, key_hash TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS sessions (
                 token_hash TEXT PRIMARY KEY, csrf TEXT NOT NULL, expires INTEGER NOT NULL
@@ -73,6 +74,10 @@ def initialise(app):
         for name, definition in (("folder", "TEXT NOT NULL DEFAULT ''"), ("project", "TEXT NOT NULL DEFAULT ''"), ("stages", "TEXT NOT NULL DEFAULT '[]'"), ("trigger", "TEXT NOT NULL DEFAULT ''"), ("title_user", "INTEGER NOT NULL DEFAULT 1"), ("description_user", "INTEGER NOT NULL DEFAULT 1"), ("logo_id", "TEXT")):
             if name not in columns:
                 db.execute("ALTER TABLE entries ADD COLUMN " + name + " " + definition)
+        job_columns = {row[1] for row in db.execute("PRAGMA table_info(enrichment_jobs)")}
+        for name, definition in (("capture", "TEXT NOT NULL DEFAULT ''"), ("sort", "INTEGER NOT NULL DEFAULT 0")):
+            if name not in job_columns:
+                db.execute("ALTER TABLE enrichment_jobs ADD COLUMN " + name + " " + definition)
         if not db.execute("SELECT 1 FROM settings WHERE key='projects_unified_v1'").fetchone():
             for row in db.execute("SELECT id, project, folder FROM entries").fetchall():
                 name = project_path(row['project'], row['folder'])

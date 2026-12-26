@@ -6,9 +6,10 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 
 from workflow_app.backup_job import seconds_until_next
-from workflow_app.link_worker import Model, describe
+from workflow_app.link_worker import describe
+from workflow_app.model import Model
 
-JOB = {"url": "https://example.com/tool", "needs_title": True, "needs_description": True}
+JOB = {"url": "https://example.com/tool", "needs_title": True, "needs_description": True, "about": "I build software."}
 PAGE = {"title": "Tool", "description": "", "text": "A tool"}
 
 
@@ -18,11 +19,15 @@ def provider():
 
     class Handler(BaseHTTPRequestHandler):
         answer = ""
+        status = 200
+        text_only = False
 
         def do_POST(self):
-            seen.append((self.path, self.headers["Authorization"], json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+            question = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            seen.append((self.path, self.headers["Authorization"], question))
+            has_image = isinstance(question["messages"][0]["content"], list)
             body = json.dumps({"choices": [{"message": {"content": Handler.answer}}]}).encode()
-            self.send_response(200)
+            self.send_response(400 if Handler.text_only and has_image else Handler.status)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -32,7 +37,7 @@ def provider():
 
     server = HTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    yield Handler, seen, Model(f"http://127.0.0.1:{server.server_port}/v1/", "some-model", "key")
+    yield Handler, seen, Model(f"http://127.0.0.1:{server.server_port}/v1", "some-model", "key")
     server.shutdown()
     server.server_close()
 

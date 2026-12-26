@@ -12,6 +12,36 @@ function viewFromHash() {
   const value = location.hash.slice(1).split('/')[0];
   return VIEWS.includes(value) ? value : 'inspirations';
 }
+
+/* A link such as #tools/<id> opens that item. My workflow and Skills use the second part themselves. */
+async function openItemFromHash() {
+  const [view, id] = location.hash.slice(1).split('/');
+  if (!id || showsSkills() || !VIEWS.includes(view)) return;
+  history.replaceState(null, '', '#' + view);
+  try {
+    const entry = await api('/api/entries/' + encodeURIComponent(id));
+    if (entry.kind === 'inspiration' && entry.image_url && !(view === 'inbox')) await openViewer(id);
+    else prepareEntryForm(entry);
+  } catch (error) { toast(error.message); }
+}
+
+/* Android's Share menu opens /share with the link in the address. */
+async function saveShared() {
+  const params = new URLSearchParams(location.search);
+  const shared = Object.fromEntries(['title', 'text', 'url'].map((name) => [name, params.get(name) || '']));
+  history.replaceState(null, '', '/#inbox');
+  state.view = 'inbox';
+  try {
+    await api('/api/capture', { method: 'POST', body: JSON.stringify(shared) });
+    toast('Saved to Inbox.');
+  } catch (error) {
+    const words = [shared.url, shared.text, shared.title].filter(Boolean).join('\n');
+    state.captureDrafts.note = { content: words };
+    openCapture();
+    $('#capture-error').textContent = error.message + '. Nothing was saved yet.';
+    $('#capture-error').hidden = false;
+  }
+}
 const EDITABLE_KINDS = ['resource', 'tool', 'prompt', 'note', 'inspiration'];
 const KIND_LABEL = { inspiration: 'Inspiration', resource: 'Resource', tool: 'Tool', prompt: 'Prompt', note: 'Note' };
 
@@ -249,10 +279,12 @@ function resourceRow(entry) {
     ? `<img class="resource-logo" src="${esc(entry.logo_url)}" alt="" width="32" height="32" loading="lazy" data-fallback="${esc(letter)}">`
     : `<span class="resource-logo resource-logo-fallback" aria-hidden="true">${esc(letter)}</span>`;
   const description = entry.description || entry.summary || entry.content || '';
-  const progress = ['pending', 'working'].includes(entry.enrichment_state) ? '<span class="resource-status">Checking link…</span>' : '';
-  const retry = entry.enrichment_state === 'failed' ? `<span>Could not read this page.</span><button type="button" class="text-button" data-action="retry-link" data-entry-id="${esc(entry.id)}">Retry analysis</button>` : '';
+  const progress = state.meta.ai && ['pending', 'working'].includes(entry.enrichment_state) ? '<span class="resource-status">Checking link…</span>' : '';
+  const kind = state.view === 'inbox' ? `<span>${esc(KIND_LABEL[entry.kind])}</span>` : '';
+  const tags = entry.tags.length ? `<span>${entry.tags.map(esc).join(', ')}</span>` : '';
+  const retry = entry.enrichment_state === 'failed' ? `<span>${esc(entry.enrichment_error)}</span><button type="button" class="text-button" data-action="retry-link" data-entry-id="${esc(entry.id)}">Retry analysis</button>` : '';
   const title = entry.url ? `<a href="${esc(entry.url)}" target="_blank" rel="noopener noreferrer">${esc(entry.title)}</a>` : `<strong>${esc(entry.title)}</strong>`;
-  return `<article class="resource-row" data-resource-id="${esc(entry.id)}">${logo}<div class="resource-main"><div class="resource-title">${title}</div>${description ? `<p class="resource-description">${esc(description)}</p>` : ''}<div class="resource-meta"><span>${esc(host)}</span>${progress}${retry}</div></div><button type="button" class="resource-edit secondary" data-edit="${esc(entry.id)}" aria-label="Edit ${esc(entry.title)}">Edit</button></article>`;
+  return `<article class="resource-row" data-resource-id="${esc(entry.id)}">${logo}<div class="resource-main"><div class="resource-title">${title}</div>${description ? `<p class="resource-description">${esc(description)}</p>` : ''}<div class="resource-meta">${kind}<span>${esc(host)}</span>${tags}${progress}${retry}</div></div><button type="button" class="resource-edit secondary" data-edit="${esc(entry.id)}" aria-label="Edit ${esc(entry.title)}">Edit</button></article>`;
 }
 
 function renderResources() {
@@ -280,10 +312,10 @@ function renderResources() {
 /* ---------- generic list ---------- */
 
 function entryRow(entry) {
-  if (entry.kind === 'resource') return resourceRow(entry);
+  if (entry.kind === 'resource' || (entry.kind === 'tool' && entry.url && state.view === 'inbox')) return resourceRow(entry);
   const thumb = entry.image_url ? `<img class="entry-thumb" src="${esc(entry.image_url)}" alt="" loading="lazy">` : '';
   const meta = entry.project;
-  const summary = entry.summary || (entry.content ? entry.content.slice(0, 160) : '');
+  const summary = entry.summary || (entry.description || '').slice(0, 240);
   return `<button class="entry-row" data-edit="${esc(entry.id)}">${thumb}<span class="entry-kind">${esc(KIND_LABEL[entry.kind] || entry.kind)}</span><span class="entry-main"><strong>${esc(entry.title)}</strong>${summary ? `<p>${esc(summary)}</p>` : ''}${meta ? `<p>${esc(meta)}</p>` : ''}</span><span class="entry-date">${esc(dateLabel(entry.updated_at))}</span></button>`;
 }
 
@@ -506,9 +538,17 @@ function captureFields(kind, prefix, value = {}, options = {}) {
   const details = (markup) => `<details class="optional-details"><summary>Optional details</summary><div class="details-fields">${markup}</div></details>`;
   if (kind === 'prompt') return body('Prompt', true, 'Paste or write your prompt.', 12);
   if (kind === 'note') return noteFields(prefix, value, options.preview) + details(input('title', 'Title (optional)', { placeholder: 'Taken from the first line if left blank' }) + projectSelect(prefix + '-project', value.project));
-  if (kind === 'tool') return input('title', 'Tool name', { required: true, placeholder: 'e.g. Penpot' }) + input('url', 'Website (optional)', { type: 'url', placeholder: 'https://…', max: 4096 }) + body('What do you use it for? (optional)', false, 'A short note for yourself.', 3) + details(projectSelect(prefix + '-project', value.project) + `<div class="field"><label for="${prefix}-status">Your usage</label><select id="${prefix}-status" name="status">${Object.entries(state.meta.statuses).map(([key, label]) => `<option value="${key}" ${key === (value.status || 'inbox') ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></div>`);
+  if (kind === 'tool') return input('title', 'Tool name', { required: true, placeholder: 'e.g. Penpot' }) + input('url', 'Website (optional)', { type: 'url', placeholder: 'https://…', max: 4096 }) + body('What do you use it for? (optional)', false, 'A short note for yourself.', 3) + details(projectSelect(prefix + '-project', value.project) + (value.id ? '' : `<div class="field"><label for="${prefix}-status">Your usage</label><select id="${prefix}-status" name="status">${Object.entries(state.meta.statuses).map(([key, label]) => `<option value="${key}" ${key === (value.status || 'inbox') ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></div>`));
   if (kind === 'resource') return input('url', 'Link', { required: true, type: 'url', placeholder: 'https://…', max: 4096 }) + details(input('title', 'Title (optional)', { placeholder: 'Filled in for you if left blank' }) + body('Description (optional)', false, 'How would this be useful to you? Leave blank to have it filled in.', 3) + projectSelect(prefix + '-project', value.project));
   return input('title', 'Screenshot name (optional)', { placeholder: 'A useful name for this screenshot' }) + projectSelect(prefix + '-project', value.project) + body('Notes (optional)', false, '', 3) + details(input('url', 'Source website (optional)', { type: 'url', max: 4096, placeholder: 'https://…' }));
+}
+
+/* Where a saved item lives. AI can file an item wrongly, so every saved item can be moved. */
+function filingFields(entry) {
+  const kinds = EDITABLE_KINDS.filter((kind) => kind === entry.kind || (kind === 'inspiration' ? entry.image_id : kind === 'resource' ? entry.url : true));
+  const select = (name, label, options, selected) => `<div class="field"><label for="entry-${name}">${label}</label><select id="entry-${name}" name="${name}">${options.map(([value, text]) => `<option value="${esc(value)}" ${value === selected ? 'selected' : ''}>${esc(text)}</option>`).join('')}</select></div>`;
+  const status = select('status', entry.kind === 'tool' ? 'Your usage' : 'Status', Object.entries(state.meta.statuses), entry.status);
+  return `<details class="optional-details" ${state.view === 'inbox' ? 'open' : ''}><summary>Type, tags and status</summary><div class="details-fields">${select('kind', 'Type', kinds.map((kind) => [kind, KIND_LABEL[kind]]), entry.kind)}<div class="field"><label for="entry-tags">Tags, separated by commas</label><input id="entry-tags" name="tags" value="${esc(entry.tags.join(', '))}" autocomplete="off"></div>${status}</div></details>`;
 }
 
 function prepareEntryForm(entry, presetKind = 'note') {
@@ -524,7 +564,7 @@ function prepareEntryForm(entry, presetKind = 'note') {
   form.dataset.archived = entry && entry.archived ? '1' : '0';
   const label = kind === 'resource' ? 'link' : KIND_LABEL[kind].toLowerCase();
   $('#entry-dialog-title').textContent = `${entry ? 'Edit' : 'Add'} ${label}`;
-  $('#entry-fields').innerHTML = captureFields(kind, 'entry', value, { preview: kind === 'note' });
+  $('#entry-fields').innerHTML = captureFields(kind, 'entry', value, { preview: kind === 'note' }) + (entry ? filingFields(entry) : '');
   if ($('#entry-content')) $('#entry-content').value = value.content || '';
   setNotePane('write', false);
   $('#entry-error').hidden = true;
@@ -569,6 +609,7 @@ async function submitEntryForm(event, quick) {
   const prefix = quick ? 'capture' : 'entry';
   const kind = quick ? state.captureKind : form.dataset.kind;
   const body = { kind, ...Object.fromEntries(new FormData(form)) };
+  if (body.tags !== undefined) body.tags = listFrom(body.tags);
   const errorNode = $('#' + prefix + '-error');
   errorNode.hidden = true;
   if ((kind === 'note' || kind === 'prompt') && !body.content?.trim()) {
@@ -597,7 +638,7 @@ async function submitEntryForm(event, quick) {
       state.captureKind = null;
       $('#capture-fields').innerHTML = '';
     }
-    toast(KIND_LABEL[kind] + ' saved.');
+    toast(KIND_LABEL[body.kind] + ' saved.');
     await refresh();
   } catch (error) {
     errorNode.textContent = error.message;
@@ -841,6 +882,10 @@ async function openViewer(entryId) {
   if (entry.tags.length) bits.push(entry.tags.join(', '));
   bits.push(dateLabel(entry.updated_at));
   $('#viewer-meta').textContent = bits.join(' · ');
+  $('#viewer-about').textContent = entry.description;
+  $('#viewer-about').hidden = !entry.description;
+  $('#viewer-source').hidden = !entry.url;
+  if (entry.url) $('#viewer-source').href = entry.url;
   $('#viewer-dialog').showModal();
 }
 
@@ -903,7 +948,89 @@ $('#settings-dialog').addEventListener('click', (event) => {
   if (event.target.closest('[data-close]')) closeDialog('#settings-dialog');
 });
 
-$('#settings').addEventListener('click', () => openDialog('#settings-dialog'));
+$('#settings').addEventListener('click', () => {
+  $('#capture-key-new').hidden = true;
+  $('#capture-key-value').value = '';
+  $('#capture-key-result').textContent = '';
+  $('#model-result').textContent = '';
+  openDialog('#settings-dialog');
+  loadCaptureKeys();
+  loadModel();
+});
+
+function showModel(model) {
+  $('#model-url').value = model.url || '';
+  $('#model-name').value = model.name || '';
+  $('#model-about').value = model.about || '';
+  $('#model-key').value = '';
+  $('#model-key').placeholder = model.has_key ? 'Saved. Leave empty to keep it.' : '';
+  $('#model-remove').hidden = !model.configured;
+}
+
+async function loadModel() {
+  try { showModel(await api('/api/model')); }
+  catch (error) { $('#model-result').textContent = error.message; }
+}
+
+$('#model-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const result = $('#model-result');
+  const body = JSON.stringify(Object.fromEntries(new FormData(event.target)));
+  $('#model-save').disabled = true;
+  result.textContent = 'Asking the model a test question…';
+  try {
+    const model = await api('/api/model', { method: 'PUT', body });
+    showModel(model);
+    result.textContent = model.reads_images ? 'Saved. This model reads screenshots.' : 'Saved. This model reads only text, so it sorts pages without looking at the screenshot.';
+    await refresh();
+  } catch (error) { result.textContent = error.message; }
+  finally { $('#model-save').disabled = false; }
+});
+
+$('#model-remove').addEventListener('click', async () => {
+  try {
+    showModel(await api('/api/model', { method: 'DELETE' }));
+    $('#model-result').textContent = 'AI is off. New captures wait in your Inbox.';
+    await refresh();
+  } catch (error) { $('#model-result').textContent = error.message; }
+});
+
+async function loadCaptureKeys() {
+  try {
+    const { keys } = await api('/api/capture-keys');
+    $('#capture-keys').innerHTML = keys.map((key) => `<li><span>${esc(key.name)}<small>${esc(dateLabel(key.created_at))}</small></span><button type="button" class="text-button" data-revoke-key="${esc(key.id)}" aria-label="Revoke ${esc(key.name)}">Revoke</button></li>`).join('');
+  } catch (error) { $('#capture-key-result').textContent = error.message; }
+}
+
+$('#capture-keys').addEventListener('click', async (event) => {
+  const button = event.target.closest('[data-revoke-key]');
+  if (!button) return;
+  button.disabled = true;
+  try {
+    await api('/api/capture-keys/' + button.dataset.revokeKey, { method: 'DELETE' });
+    $('#capture-key-result').textContent = 'Key revoked.';
+  } catch (error) { $('#capture-key-result').textContent = error.message; }
+  await loadCaptureKeys();
+});
+
+$('#capture-key-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  try {
+    const { key } = await api('/api/capture-keys', { method: 'POST', body: JSON.stringify({ name: $('#capture-key-name').value }) });
+    form.reset();
+    $('#capture-key-new').hidden = false;
+    $('#capture-key-value').value = key;
+    $('#capture-key-value').select();
+    $('#capture-key-result').textContent = '';
+    await loadCaptureKeys();
+  } catch (error) { $('#capture-key-result').textContent = error.message; }
+});
+
+$('#capture-key-copy').addEventListener('click', async () => {
+  await navigator.clipboard.writeText($('#capture-key-value').value);
+  $('#capture-key-result').textContent = 'Key copied.';
+});
 
 $('#password-form').addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -1050,17 +1177,18 @@ document.addEventListener('error', event => {
   event.target.replaceWith(replacement);
 }, true);
 setInterval(async () => {
-  if (document.hidden || state.view !== 'resources' || $('dialog[open]') || document.activeElement === $('#search')) return;
-  if (!state.entries.some(entry => ['pending', 'working'].includes(entry.enrichment_state))) return;
-  try { await loadEntries(); render(); } catch (_) { /* Keep saved content visible until a manual retry. */ }
+  if (document.hidden || !['resources', 'inbox'].includes(state.view) || $('dialog[open]') || document.activeElement === $('#search')) return;
+  if (!state.meta.ai || !state.entries.some(entry => ['pending', 'working'].includes(entry.enrichment_state))) return;
+  try { await Promise.all([loadMeta(), loadEntries()]); render(); } catch (_) { /* Keep saved content visible until a manual retry. */ }
 }, 4000);
 
 /* ---------- boot ---------- */
 
-window.addEventListener('hashchange', () => {
+window.addEventListener('hashchange', async () => {
   const view = viewFromHash();
-  if (view !== state.view) showView(view, location.hash);
+  if (view !== state.view) await showView(view, location.hash);
   else if (showsSkills()) showStep();
+  await openItemFromHash();
 });
 
 (async function boot() {
@@ -1071,7 +1199,9 @@ window.addEventListener('hashchange', () => {
     $('#main').setAttribute('aria-busy', 'true');
     const session = await api('/api/session');
     state.csrf = session.csrf;
+    if (location.pathname === '/share') await saveShared();
     await refresh();
+    await openItemFromHash();
     if (showsSkills()) checkGitHub();
   } catch (error) {
     status('Failed', 'failed');

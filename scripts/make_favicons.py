@@ -1,7 +1,7 @@
 """Generate the application mark: a stage stack inside a rounded tile.
 
 Run from the repository root: .venv/bin/python scripts/make_favicons.py
-Writes workflow_app/static/favicon.svg and workflow_app/static/favicon.ico.
+Writes the favicons and install icons in workflow_app/static, and the icons in extension/icons.
 """
 
 from pathlib import Path
@@ -11,6 +11,8 @@ from PIL import Image, ImageDraw
 TILE = (26, 26, 26, 255)
 STROKE = (242, 242, 242, 255)
 SIZES = (16, 32, 48, 64, 128)
+INSTALL_SIZES = (192, 512)
+EXTENSION_SIZES = (16, 32, 48, 128)
 
 
 def draw(size):
@@ -31,11 +33,26 @@ def draw(size):
     return image.resize((size, size), Image.Resampling.LANCZOS)
 
 
+def maskable(size):
+    """Android crops this one to its own shape, so the tile fills the square and the bars stay in the middle."""
+    image = Image.new("RGB", (size, size), TILE[:3])
+    mark = draw(int(size * 0.7))
+    image.paste(mark, ((size - mark.width) // 2,) * 2, mark)
+    return image
+
+
 def main():
     root = Path(__file__).resolve().parent.parent
     static = root / "workflow_app" / "static"
     largest = draw(max(SIZES))
     largest.save(static / "favicon.ico", format="ICO", sizes=[(size, size) for size in (16, 32, 48, 64)])
+    for size in INSTALL_SIZES:
+        draw(size).save(static / f"icon-{size}.png", optimize=True)
+    maskable(512).save(static / "icon-maskable-512.png", optimize=True)
+    icons = root / "extension" / "icons"
+    icons.mkdir(parents=True, exist_ok=True)
+    for size in EXTENSION_SIZES:
+        draw(size).save(icons / f"{size}.png", optimize=True)
     svg = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">'
         '<rect width="32" height="32" rx="7" fill="#1c1c1c"/>'

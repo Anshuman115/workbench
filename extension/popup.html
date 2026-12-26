@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Save to Workbench</title><link rel="stylesheet" href="style.css"><script type="module" src="popup.js"></script></head>
+<body class="popup">
+<main>
+  <p id="status" class="status" role="status">Saving…</p>
+  <section id="item" hidden>
+    <h1 id="title"></h1>
+    <p id="description"></p>
+    <p id="labels" class="muted"></p>
+  </section>
+  <div id="choices" class="choices" role="group" aria-label="Where it belongs" hidden></div>
+  <div class="actions">
+    <button id="open" class="primary" hidden>Open</button>
+    <button id="change" hidden>Change</button>
+    <button id="again" class="quiet" hidden>Save again</button>
+    <button id="setup" class="primary" hidden>Connect Workbench</button>
+  </div>
+</main>
+</body>
+</html>

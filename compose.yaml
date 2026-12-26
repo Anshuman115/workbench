@@ -40,13 +40,13 @@ services:
       - "127.0.0.1:${WORKFLOW_PORT:-43185}:8000"
     environment:
       WORKFLOW_PUBLIC_ORIGIN: ${WORKFLOW_PUBLIC_ORIGIN:?Set the HTTPS address of this site in .env}
-      WORKFLOW_ENRICHMENT_TOKEN_FILE: /run/secrets/worker_token
+      WORKFLOW_ENRICHMENT_TOKEN_FILE: /run/workbench/worker-token
       WORKFLOW_SKILL_REPOS: ${WORKFLOW_SKILL_REPOS:-}
       WORKFLOW_SKILL_KEY_FILE: /run/secrets/skills_key
     volumes:
       - *data
+      - worker-token:/run/workbench
     secrets:
-      - worker_token
       - skills_key
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; r=urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3); assert r.status == 200"]
@@ -67,10 +67,9 @@ services:
       - *data
     mem_limit: 256m
 
-  # Fills in missing titles and descriptions of saved links. Starts with COMPOSE_PROFILES=links.
+  # Describes saved links and sorts captured pages. Waits until you choose an AI model in Settings.
   link-worker:
     <<: *service
-    profiles: [links]
     command: ["python", "-m", "workflow_app.link_worker"]
     network_mode: service:app
     depends_on:
@@ -78,20 +77,14 @@ services:
         condition: service_healthy
     environment:
       TMPDIR: /tmp
-      WORKFLOW_ENRICHMENT_TOKEN_FILE: /run/secrets/worker_token
-      WORKFLOW_MODEL_URL: ${WORKFLOW_MODEL_URL:-}
-      WORKFLOW_MODEL: ${WORKFLOW_MODEL:-}
-      WORKFLOW_MODEL_KEY_FILE: /run/secrets/model_key
-      WORKFLOW_ABOUT_ME: ${WORKFLOW_ABOUT_ME:-I build software.}
-    secrets:
-      - worker_token
-      - model_key
+      WORKFLOW_ENRICHMENT_TOKEN_FILE: /run/workbench/worker-token
+    volumes:
+      - worker-token:/run/workbench:ro
     mem_limit: 512m
 
+volumes:
+  worker-token:
+
 secrets:
-  worker_token:
-    file: ${WORKFLOW_TOKEN_FILE:-/dev/null}
   skills_key:
     file: ${WORKFLOW_SKILL_KEY_FILE:-/dev/null}
-  model_key:
-    file: ${WORKFLOW_MODEL_KEY_FILE:-/dev/null}

@@ -22,11 +22,18 @@ Neutral, no blue cast. Two independent tones: the page background and the sideba
 - Views with distinct shapes rather than one generic card: Inspirations is a screenshot grid, My workflow is a diagram, Resources is a list of links.
 - Sidebar groups: Inspirations, My workflow, Skills, then KEEP (Resources, Prompts, Notes, Tools), then MORE (Inbox, Projects, Archive), with Settings in the footer cluster.
 - Inspirations leads with the image. Project assignment is optional, below the upload area. A native dropdown lists persistent projects; creation is available beside it.
-- Notes lead with the body; title and project are collapsed below. Prompts contain exactly one field. Tools have their own name/website/usage-note form. Type-specific Add actions never offer a type switch; Quick capture switches the actual fields and retains each type's draft.
+- Notes lead with the body; title and project are collapsed below. A new prompt has exactly one field. Tools have their own name/website/usage-note form. Type-specific Add actions never offer a type switch; Quick capture switches the actual fields and retains each type's draft.
+- The AI model is set in Settings, never on the server. Test and save asks the model a question first and shows the reason when it fails. A saved key is never shown again.
+- A saved item also has Type, tags and status, collapsed below its own fields and open in the Inbox, because a model may have filed it and only the owner can correct that. Inspiration is offered only when the item has an image.
+- In the Inbox, tools with a website use the Resources row, so a link sent from a phone opens in one click.
 
 ## Resources
 
 Use the same Operate-mode shell and neutral palette. Group links under project headings with one divider per row, a 32px private site icon, a direct title link, readable description and an explicit Edit action. Do not clamp away the useful part of a description on mobile. Native project selection, title/description search, empty/search-error states and load-more retain the existing control language. Double-space opens the type-locked Add link form only outside text entry and dialogs.
+
+## Capture
+
+The extension popup saves as it opens, so one click is the whole action. It shows one status line, the item, then Open and Change. The list of types appears only after Change, or when the item is still in the Inbox and needs a decision. The popup never covers the page with its own script and uses the same neutral tones.
 
 ## Notes
 
