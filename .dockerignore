@@ -1,0 +1,14 @@
+**
+!Dockerfile
+!requirements.txt
+!requirements.lock.txt
+!requirements-dev.txt
+!wsgi.py
+!workflow_app/
+!workflow_app/**
+!tests/
+!tests/**
+**/__pycache__/
+**/*.pyc
+!scripts/
+!scripts/skills_editor.py

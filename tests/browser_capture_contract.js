@@ -1,0 +1,44 @@
+async function captureFormContract() {
+  const results = [];
+  const check = (name, pass, detail) => results.push({ name, pass: Boolean(pass), detail });
+  const visibleFields = (selector) => [...document.querySelectorAll(selector + ' input:not([type=hidden]),' + selector + ' textarea,' + selector + ' select')].filter(n => n.getClientRects().length).map(n => n.id);
+  const close = () => document.querySelectorAll('dialog[open]').forEach(n => n.close());
+  close();
+  await showView('notes');
+  document.querySelector('[data-action="new-entry"]').click();
+  let fields = visibleFields('#entry-dialog');
+  check('Note starts with the body', fields[0] === 'entry-content' && document.activeElement.id === 'entry-content', fields);
+  check('Add note is type-locked without URL, tags or summary', !fields.some(id => ['entry-kind', 'entry-url', 'entry-tags', 'entry-summary'].includes(id)), fields);
+  const details = document.querySelector('#entry-dialog details');
+  if (details) details.open = true;
+  check('Optional note details follow the body with a project dropdown', Boolean(document.querySelector('#entry-title') && document.querySelector('#entry-project')?.tagName === 'SELECT') && document.querySelector('#entry-content').compareDocumentPosition(document.querySelector('#entry-title')) === Node.DOCUMENT_POSITION_FOLLOWING, visibleFields('#entry-dialog'));
+  close();
+  await showView('prompts');
+  document.querySelector('[data-action="new-entry"]').click();
+  fields = visibleFields('#entry-dialog');
+  check('Prompt has exactly one field', fields.length === 1 && fields[0] === 'entry-content', fields);
+  close();
+  await showView('tools');
+  document.querySelector('[data-action="new-entry"]').click();
+  fields = visibleFields('#entry-dialog');
+  check('Tool starts with its name and has no generic metadata', fields[0] === 'entry-title' && !fields.some(id => ['entry-kind', 'entry-folder', 'entry-summary', 'entry-tags'].includes(id)), fields);
+  close();
+  document.querySelector('#quick-capture').click();
+  fields = visibleFields('#capture-dialog');
+  check('Quick note has no URL', fields.includes('capture-content') && !fields.includes('capture-url'), fields);
+  const content = document.querySelector('#capture-content');
+  if (content) { content.value = 'A note draft'; content.dispatchEvent(new Event('input', { bubbles: true })); }
+  document.querySelector('[data-capture-kind="prompt"]').click();
+  fields = visibleFields('#capture-dialog');
+  check('Quick prompt has exactly one field', fields.length === 1 && fields[0] === 'capture-content', fields);
+  document.querySelector('[data-capture-kind="resource"]').click();
+  fields = visibleFields('#capture-dialog');
+  check('Quick resource starts with its URL', fields[0] === 'capture-url', fields);
+  document.querySelector('[data-capture-kind="tool"]').click();
+  fields = visibleFields('#capture-dialog');
+  check('Quick tool starts with its name', fields[0] === 'capture-title', fields);
+  document.querySelector('[data-capture-kind="note"]').click();
+  check('Switching types preserves the note draft', document.querySelector('#capture-content')?.value === 'A note draft');
+  close();
+  return results;
+}

@@ -1,0 +1,16 @@
+.venv/
+.runtime/
+__pycache__/
+.pytest_cache/
+*.pyc
+.env
+.env.*
+!.env.example
+state/
+*.sqlite3
+*.sqlite3-*
+*.db
+initial-login*
+coverage/
+playwright-report/
+test-results/

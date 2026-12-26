@@ -1,0 +1,67 @@
+name: workbench
+# Settings come from .env, which stays out of Git. See .env.example.
+services:
+  app:
+    image: workbench:local
+    build:
+      context: .
+      target: runtime
+    restart: unless-stopped
+    init: true
+    user: "${WORKFLOW_UID:-10001}:${WORKFLOW_GID:-10001}"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "127.0.0.1:${WORKFLOW_PORT:-43185}:8000"
+    environment:
+      WORKFLOW_STATE_DIR: /var/lib/workbench
+      WORKFLOW_PUBLIC_ORIGIN: ${WORKFLOW_PUBLIC_ORIGIN:?Set the HTTPS address of this site in .env}
+      WORKFLOW_ENRICHMENT_TOKEN_FILE: /run/secrets/enrichment_token
+      WORKFLOW_SKILLS_DIR: /skills
+      WORKFLOW_SKILLS_SOCKET: /run/skills/editor.sock
+      TMPDIR: /var/lib/workbench/tmp
+    volumes:
+      - type: bind
+        source: ${WORKFLOW_STATE_DIR:?Set the data folder in .env}
+        target: /var/lib/workbench
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${WORKFLOW_SKILLS_DIR:?Set the skills checkout in .env}
+        target: /skills
+        read_only: true
+        bind:
+          create_host_path: false
+      # Holds the socket of scripts/skills_editor.py, the only thing that can change the skills.
+      - type: bind
+        source: ${WORKFLOW_SKILLS_SOCKET_DIR:?Set the skills editor socket folder in .env}
+        target: /run/skills
+        read_only: true
+        bind:
+          create_host_path: false
+    secrets:
+      - enrichment_token
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16777216,mode=1777
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; r=urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3); assert r.status == 200"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    stop_grace_period: 30s
+    mem_limit: 1g
+    cpus: 1.0
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+secrets:
+  enrichment_token:
+    file: ${WORKFLOW_TOKEN_FILE:?Set the link worker token file in .env}
