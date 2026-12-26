@@ -81,7 +81,7 @@ def read_import():
         except UnicodeDecodeError:
             abort(400, description="Markdown must use UTF-8 text")
         title = Path(upload.filename).stem
-        return {"format": "anshuman-workflows", "version": 1, "entries": [{"title": title, "kind": "skill" if title.lower() == "skill" else "note", "content": content}], "collections": []}, blobs
+        return {"format": "anshuman-workflows", "version": 1, "entries": [{"title": title, "kind": "note", "content": content}], "collections": []}, blobs
     if filename.endswith(".zip"):
         try:
             with zipfile.ZipFile(io.BytesIO(payload)) as archive:

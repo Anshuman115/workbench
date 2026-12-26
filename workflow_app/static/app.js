@@ -6,14 +6,14 @@ const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&
 const icon = (name, cls = 'icon') => `<svg class="${cls}" aria-hidden="true"><use href="#i-${name}"></use></svg>`;
 
 const KIND_VIEWS = { resources: 'resource', tools: 'tool', prompts: 'prompt', notes: 'note' };
-const VIEWS = ['inspirations', 'workflow', 'workflows', 'skills', 'resources', 'tools', 'prompts', 'notes', 'inbox', 'projects', 'archive'];
+const VIEWS = ['inspirations', 'workflow', 'skills', 'resources', 'tools', 'prompts', 'notes', 'inbox', 'projects', 'archive'];
 
 function viewFromHash() {
   const value = location.hash.slice(1).split('/')[0];
   return VIEWS.includes(value) ? value : 'inspirations';
 }
 const EDITABLE_KINDS = ['resource', 'tool', 'prompt', 'note', 'inspiration'];
-const KIND_LABEL = { inspiration: 'Inspiration', workflow: 'Workflow', skill: 'Skill', resource: 'Resource', tool: 'Tool', prompt: 'Prompt', note: 'Note' };
+const KIND_LABEL = { inspiration: 'Inspiration', resource: 'Resource', tool: 'Tool', prompt: 'Prompt', note: 'Note' };
 
 const state = {
   view: 'inspirations',
@@ -27,12 +27,10 @@ const state = {
   uploadQueue: [],
   uploadAssets: new WeakMap(),
   viewerId: null,
-  draft: null,
   uploading: false,
   openProject: '',
   flow: null,
   skill: null,
-  undo: null,
   appearance: { canvas: 'ink', sidebar: 'dim' },
 };
 
@@ -102,8 +100,6 @@ function dateLabel(value) {
 
 function activeKinds() {
   if (state.view === 'inspirations') return ['inspiration'];
-  if (state.view === 'workflows') return ['workflow'];
-  if (state.view === 'skills') return ['skill'];
   if (KIND_VIEWS[state.view]) return [KIND_VIEWS[state.view]];
   return null;
 }
@@ -126,9 +122,13 @@ async function loadMeta() {
 let entriesRequest = 0;
 async function loadEntries(loadMore = false) {
   const request = ++entriesRequest;
-  if (state.view === 'workflow') {
-    const flow = await api('/api/workflow');
-    const steps = [...flow.steps, ...flow.groups.flatMap((group) => group.skills)];
+  if (showsSkills()) {
+    const flow = await api(state.view === 'workflow' ? '/api/workflow' : '/api/skills');
+    const steps = [...(flow.steps || []), ...flow.groups.flatMap((group) => group.skills)];
+    if (!steps.length) {
+      if (request === entriesRequest) { state.flow = flow; state.skill = null; }
+      return;
+    }
     const chosen = steps.find((step) => step.skill === location.hash.split('/')[1]);
     const skill = { ...(chosen || steps[0]), chosen: Boolean(chosen) };
     Object.assign(skill, await api('/api/skills/' + encodeURIComponent(skill.skill)));
@@ -184,16 +184,16 @@ async function refresh() {
 /* ---------- shell ---------- */
 
 function render() {
-  const labels = { inspirations: 'Inspirations', workflow: 'My workflow', workflows: 'Workflows', skills: 'Skills', resources: 'Resources', prompts: 'Prompts', notes: 'Notes', tools: 'Tools', inbox: 'Inbox', projects: 'Projects', archive: 'Archive' };
+  const labels = { inspirations: 'Inspirations', workflow: 'My workflow', skills: 'Skills', resources: 'Resources', prompts: 'Prompts', notes: 'Notes', tools: 'Tools', inbox: 'Inbox', projects: 'Projects', archive: 'Archive' };
   $('#crumb').textContent = labels[state.view];
   document.title = labels[state.view] + ' · Workbench';
   for (const button of $$('[data-view]')) button.classList.toggle('active', button.dataset.view === state.view);
-  $('#search-box').hidden = state.view === 'workflow';
+  $('#search-box').hidden = showsSkills();
   $('#search').value = state.filters.q;
   const searchLabel = state.view === 'resources' ? 'Search titles and descriptions' : 'Search this view';
   $('#search').placeholder = searchLabel + '…';
   $('#search').setAttribute('aria-label', searchLabel);
-  const renderers = { inspirations: renderInspirations, workflow: renderFlow, workflows: renderWorkflows, skills: renderSkills, projects: renderProjects, resources: renderResources };
+  const renderers = { inspirations: renderInspirations, workflow: renderFlow, skills: renderFlow, projects: renderProjects, resources: renderResources };
   $('#page').innerHTML = (renderers[state.view] || renderList)();
   afterRender();
 }
@@ -261,7 +261,7 @@ function renderResources() {
   const toolbar = `<div class="toolbar resource-toolbar">${state.meta.projects.length ? `<select id="project-filter" aria-label="Filter resources by project">${options}</select>` : ''}<span class="result-count" role="status">${state.total} ${state.total === 1 ? 'link' : 'links'}</span>${state.filters.q || state.filters.project ? '<button class="text-button" data-action="clear-filters">Clear filters</button>' : ''}</div>`;
   if (!state.entries.length) {
     const filtered = state.filters.q || state.filters.project;
-    return head + toolbar + `<div class="empty"><h2>${filtered ? 'No matching links.' : 'Save your first link.'}</h2><p>${filtered ? 'Try another word or project. Search tolerates small spelling mistakes.' : 'Add a link. Write a description yourself or let Hermes fill it in.'}</p></div>`;
+    return head + toolbar + `<div class="empty"><h2>${filtered ? 'No matching links.' : 'Save your first link.'}</h2><p>${filtered ? 'Try another word or project. Search tolerates small spelling mistakes.' : 'Add a link. A missing title or description is filled in for you.'}</p></div>`;
   }
   const groups = new Map();
   for (const entry of state.entries) {
@@ -311,13 +311,15 @@ function renderList() {
   return head + filterLine + `<div class="entry-list">${state.entries.map(entryRow).join('')}</div>`;
 }
 
-/* ---------- my workflow ---------- */
+/* ---------- my workflow and skills ---------- */
+
+const showsSkills = () => ['workflow', 'skills'].includes(state.view);
 
 const FLOW = { width: 960, step: 152, stepHeight: 62, top: 46, option: 124, optionHeight: 54, optionTop: 148 };
 
 function flowNode(step, x, y, width, height) {
   const current = step.skill === state.skill.skill;
-  return `<a href="#workflow/${esc(step.skill)}" class="flow-node${step.optional ? ' is-optional' : ''}"${current ? ' aria-current="true"' : ''} aria-label="${esc(step.skill)}: ${esc(step.does)}${step.optional ? ' Optional.' : ''}"><rect x="${x}" y="${y}" width="${width}" height="${height}" rx="6"/><text x="${x + width / 2}" y="${y + height / 2 - 4}" class="flow-name">${esc(step.skill)}</text><text x="${x + width / 2}" y="${y + height / 2 + 15}" class="flow-short">${esc(step.short)}</text></a>`;
+  return `<a href="#${state.view}/${esc(step.skill)}" class="flow-node${step.optional ? ' is-optional' : ''}"${current ? ' aria-current="true"' : ''} aria-label="${esc(step.skill)}: ${esc(step.does)}${step.optional ? ' Optional.' : ''}"><rect x="${x}" y="${y}" width="${width}" height="${height}" rx="6"/><text x="${x + width / 2}" y="${y + height / 2 - 4}" class="flow-name">${esc(step.skill)}</text><text x="${x + width / 2}" y="${y + height / 2 + 15}" class="flow-short">${esc(step.short)}</text></a>`;
 }
 
 function flowDiagram(steps) {
@@ -348,122 +350,23 @@ function flowDiagram(steps) {
 
 function flowLink(step) {
   const note = step.optional ? 'Optional' : step.repeats;
-  return `<a href="#workflow/${esc(step.skill)}" class="flow-link"${step.skill === state.skill.skill && state.skill.chosen ? ' aria-current="true"' : ''}><strong>${esc(step.skill)}</strong><span>${esc(step.does)}</span>${note ? `<small>${esc(note)}</small>` : ''}</a>`;
+  return `<a href="#${state.view}/${esc(step.skill)}" class="flow-link"${step.skill === state.skill.skill && state.skill.chosen ? ' aria-current="true"' : ''}><strong>${esc(step.skill)}</strong><span>${esc(step.does)}</span>${note ? `<small>${esc(note)}</small>` : ''}</a>`;
 }
 
 function renderFlow() {
-  if (!state.flow) return header('My workflow', 'The workflow could not be loaded.');
   const { flow, skill } = state;
+  const own = state.view === 'skills';
+  const title = own ? 'Skills' : 'My workflow';
+  const head = header(title, own ? 'Instructions your agents can follow. Choose one to read it.' : 'From an idea to a finished feature. Choose a step to read its prompt.');
+  if (!skill) return head + '<div class="empty"><h2>No skills yet.</h2><p>Push a skill to one of your skills repositories and open this page again.</p></div>';
   const groups = flow.groups.map((group) => `<section><h2>${esc(group.title)}</h2>${group.skills.map(flowLink).join('')}</section>`).join('');
   const [main, ...extra] = skill.files;
-  const undo = state.undo?.skill === skill.name ? `<div class="flow-notice" role="status"><span>${esc(state.undo.message)}</span><button class="secondary" data-action="undo-prompt">Undo</button></div>` : '';
-  const files = undo + promptBlock(main) + extra.map((file) => `<details class="flow-file" data-file="${esc(file.name)}"${state.draft?.file === file.name || state.undo?.file === file.name ? ' open' : ''}><summary>${esc(file.name)}</summary>${promptBlock(file)}</details>`).join('');
-  return `<div class="flow${skill.chosen ? ' has-choice' : ''}"><div class="flow-map">${header('My workflow', 'From an idea to a finished feature. Choose a step to read its prompt.')}${flowDiagram(flow.steps)}<ol class="flow-list">${flow.steps.map((step) => `<li class="${step.optional ? 'is-optional' : ''}">${flowLink(step)}</li>`).join('')}</ol><div class="flow-groups">${groups}</div></div><article class="flow-reader" aria-labelledby="flow-title"><a class="flow-back" href="#workflow">${icon('arrow-left')} My workflow</a><h2 id="flow-title" tabindex="-1">${esc(skill.name)}</h2><p>${esc(skill.does)}</p><p class="description">When the agent uses it: ${esc(skill.description)}</p>${files}</article></div>`;
+  const files = extra.map((file) => `<details class="flow-file" data-file="${esc(file.name)}"><summary>${esc(file.name)}</summary><div class="flow-prompt md-preview">${file.html}</div></details>`).join('');
+  const notice = flow.current ? '' : '<p class="flow-notice" role="status">GitHub could not be reached. This is the last copy.</p>';
+  const steps = own ? '' : flowDiagram(flow.steps) + `<ol class="flow-list">${flow.steps.map((step) => `<li class="${step.optional ? 'is-optional' : ''}">${flowLink(step)}</li>`).join('')}</ol>`;
+  const about = own ? `<p>${esc(skill.description)}</p>` : `<p>${esc(skill.does)}</p><p class="description">When the agent uses it: ${esc(skill.description)}</p>`;
+  return `<div class="flow${own ? ' is-skills' : ''}${skill.chosen ? ' has-choice' : ''}"><div class="flow-map">${head}${notice}${steps}<div class="flow-groups">${groups}</div></div><article class="flow-reader" aria-labelledby="flow-title"><a class="flow-back" href="#${state.view}">${icon('arrow-left')} ${title}</a><h2 id="flow-title" tabindex="-1">${esc(skill.name)}</h2>${about}<div class="flow-prompt md-preview">${main.html}</div>${files}</article></div>`;
 }
-
-function promptBlock(file) {
-  if (state.draft?.kind === 'prompt' && state.draft.file === file.name) {
-    return `<form id="prompt-form" class="flow-edit"><label for="prompt-text">Prompt text</label><textarea id="prompt-text" class="content-editor" spellcheck="false" aria-describedby="prompt-hint prompt-error">${esc('\n' + state.draft.content)}</textarea><p id="prompt-hint" class="field-hint">Saving updates GitHub. Your Mac gets the change within five minutes.</p><p id="prompt-error" class="form-error" role="alert" hidden></p><div class="flow-tools"><button type="submit" class="primary">Save</button><button type="button" class="secondary" data-action="close-draft">Cancel</button></div></form>`;
-  }
-  return `<div class="flow-tools"><button class="secondary" data-action="edit-prompt" data-file="${esc(file.name)}">Edit</button><button class="secondary" data-action="prompt-history" data-file="${esc(file.name)}">History</button></div><div class="flow-prompt md-preview">${file.html}</div>`;
-}
-
-const promptFile = (name) => state.skill.files.find((file) => file.name === name);
-const promptPath = (name) => `/api/skills/${encodeURIComponent(state.skill.name)}/${encodeURIComponent(name)}`;
-
-async function editPrompt(name) {
-  if (state.draft?.dirty && !await confirmAction('Discard unsaved changes?', 'The open prompt has changes that are not saved yet.')) return;
-  const file = promptFile(name);
-  state.draft = { kind: 'prompt', file: name, base: file.base, content: file.source, dirty: false };
-  render();
-  $('#prompt-text').focus({ preventScroll: true });
-  $('#prompt-form').scrollIntoView({ block: 'nearest' });
-}
-
-async function savePrompt() {
-  const { draft, skill } = state;
-  if (!draft.dirty) { state.draft = null; render(); return; }
-  const controls = $$('#prompt-form button, #prompt-text');
-  for (const control of controls) control.disabled = true;
-  $('#prompt-error').hidden = true;
-  status('Saving…', 'busy');
-  try {
-    const saved = await api(promptPath(draft.file), { method: 'PUT', body: JSON.stringify({ content: draft.content, base: draft.base }) });
-    state.draft = null;
-    state.undo = { skill: skill.name, file: draft.file, commit: saved.previous, message: 'Saved to GitHub.' };
-    await refresh();
-  } catch (error) {
-    status('Not saved', 'failed');
-    for (const control of controls) control.disabled = false;
-    $('#prompt-error').textContent = error.message;
-    $('#prompt-error').hidden = false;
-  }
-}
-
-async function restorePrompt(name, commit, message, button) {
-  if (state.draft?.dirty) { toast('Save or cancel your open edit first.'); return; }
-  button.disabled = true;
-  status('Restoring…', 'busy');
-  try {
-    const saved = await api(promptPath(name) + '/restore', { method: 'POST', body: JSON.stringify({ commit, base: promptFile(name).base }) });
-    state.draft = null;
-    state.undo = { skill: state.skill.name, file: name, commit: saved.previous, message };
-    closeDialog('#history-dialog');
-    await refresh();
-  } catch (error) {
-    button.disabled = false;
-    status('Not restored', 'failed');
-    toast(error.message);
-  }
-}
-
-async function openHistory(name) {
-  const list = $('#history-list');
-  $('#history-title').textContent = 'History of ' + (name === 'SKILL.md' ? state.skill.name : name);
-  list.innerHTML = skeleton();
-  openDialog('#history-dialog');
-  try {
-    const { versions } = await api(promptPath(name) + '/versions');
-    list.innerHTML = versions.map((item, index) => `<details class="history-item" data-file="${esc(name)}" data-commit="${esc(item.commit)}"><summary><span>${esc(item.subject)}</span><small>${esc(new Date(item.date).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }))}${index ? '' : ', current version'}</small></summary>${index ? `<button class="secondary" data-action="restore-prompt" data-file="${esc(name)}" data-commit="${esc(item.commit)}">Restore this version</button>` : ''}<div class="history-diff"></div></details>`).join('');
-  } catch (error) {
-    list.innerHTML = `<p class="form-error" role="alert">${esc(error.message)}</p>`;
-  }
-}
-
-function diffLines(diff) {
-  const lines = diff.split('\n');
-  const start = lines.findIndex((line) => line.startsWith('@@'));
-  if (start < 0) return '<p class="description">No text changed.</p>';
-  return lines.slice(start).filter((line) => line && !line.startsWith('\\')).map((line) => {
-    if (line.startsWith('@@')) return '<hr>';
-    const kind = { '+': 'ins', '-': 'del' }[line[0]] || 'span';
-    return `<${kind}>${esc(line.slice(1)) || ' '}</${kind}>`;
-  }).join('').replace(/^<hr>/, '');
-}
-
-document.addEventListener('toggle', async (event) => {
-  const item = event.target;
-  if (!item.classList?.contains('history-item') || !item.open || item.dataset.loaded) return;
-  const area = item.querySelector('.history-diff');
-  item.dataset.loaded = '1';
-  try {
-    const { diff } = await api(promptPath(item.dataset.file) + '/versions/' + item.dataset.commit);
-    area.innerHTML = diffLines(diff);
-  } catch (error) {
-    delete item.dataset.loaded;
-    area.textContent = error.message;
-  }
-}, true);
-
-document.addEventListener('submit', (event) => {
-  if (event.target.id !== 'prompt-form') return;
-  event.preventDefault();
-  savePrompt();
-});
-
-window.addEventListener('beforeunload', (event) => {
-  if (state.draft?.dirty) event.preventDefault();
-});
 
 /* Links between a prompt's own files open that file here. Other relative links have no page on this site. */
 function wireFlowLinks() {
@@ -482,54 +385,11 @@ function wireFlowLinks() {
 }
 
 async function showStep() {
-  if (state.draft?.dirty && !await confirmAction('Discard unsaved changes?', 'The open prompt has changes that are not saved yet.')) {
-    history.replaceState(null, '', '#workflow/' + state.skill.name);
-    return;
-  }
-  state.draft = null;
-  state.undo = null;
   await refresh();
-  const wide = $('.flow-diagram')?.getClientRects().length > 0;
+  const wide = $('.flow-map')?.getClientRects().length > 0 && $('.flow-reader')?.getClientRects().length > 0;
   if (!wide) $('#main').scrollTop = 0;
   const target = wide ? $$('.flow-map a[aria-current]').find((node) => node.getClientRects().length) : $('#flow-title');
   target?.focus({ preventScroll: true });
-}
-
-/* ---------- workflows ---------- */
-
-function renderWorkflows() {
-  if (state.draft && state.draft.kind === 'workflow') return renderWorkflowEditor();
-  const head = header('Workflows', 'Reusable playbooks made of stages, not a list of websites.', `<button class="primary" data-action="new-workflow">${icon('plus')} New workflow</button>`);
-  if (!state.entries.length) return head + `<div class="empty"><h2>What happens first?</h2><p>A workflow is a sequence you can repeat. Add the first stage with its purpose, instructions and expected result, then build outwards as you learn.</p><button class="primary" data-action="new-workflow">Start a workflow</button></div>`;
-  return head + `<div class="entry-list">${state.entries.map((entry) => `<button class="entry-row" data-open-flow="${esc(entry.id)}"><span class="entry-kind">Workflow</span><span class="entry-main"><strong>${esc(entry.title)}</strong><p>${entry.stage_count || 0} stages · ${esc(entry.summary || 'No summary yet')}</p></span><span class="entry-date">${esc(dateLabel(entry.updated_at))}</span></button>`).join('')}</div>`;
-}
-
-function stageFields(stage, index, total) {
-  return `<div class="field"><label for="stage-name">Stage name</label><input id="stage-name" data-stage-field="name" value="${esc(stage.name)}" placeholder="e.g. Understand the need"></div><div class="field"><label for="stage-purpose">Purpose</label><textarea id="stage-purpose" data-stage-field="purpose" rows="2" placeholder="What should this stage achieve?">${esc(stage.purpose)}</textarea></div><div class="field-pair"><div class="field"><label for="stage-inputs">Inputs</label><textarea id="stage-inputs" data-stage-field="inputs" rows="2" placeholder="What do you need first?">${esc(stage.inputs)}</textarea></div><div class="field"><label for="stage-outputs">Expected outputs</label><textarea id="stage-outputs" data-stage-field="outputs" rows="2" placeholder="What exists afterwards?">${esc(stage.outputs)}</textarea></div></div><div class="field"><label for="stage-instructions">Instructions / checklist</label><textarea id="stage-instructions" data-stage-field="instructions" rows="6" placeholder="One step per line.">${esc(stage.instructions)}</textarea></div><div class="stage-controls"><div class="button-row"><button type="button" class="secondary" data-action="stage-up" ${index === 0 ? 'disabled' : ''}>${icon('chevron-up')} Move up</button><button type="button" class="secondary" data-action="stage-down" ${index === total - 1 ? 'disabled' : ''}>${icon('chevron-down')} Move down</button><button type="button" class="text-button danger" data-action="stage-remove">Remove stage</button></div><small class="field-hint">Stage ${index + 1} of ${total}</small></div>`;
-}
-
-function renderWorkflowEditor() {
-  const draft = state.draft;
-  const stages = draft.stages;
-  const stageList = stages.map((stage, index) => `<button class="stage-button ${index === draft.stageIndex ? 'active' : ''}" data-stage="${index}"><span class="number">${index + 1}</span>${esc(stage.name || 'Untitled stage')}</button>`).join('');
-  const body = stages.length
-    ? `<div class="workflow-layout"><nav class="stage-nav" aria-label="Workflow stages"><p class="eyebrow">STAGES</p>${stageList}<button class="stage-button" data-action="add-stage"><span class="number">${icon('plus')}</span>Add stage</button></nav><section class="stage-sheet">${stageFields(stages[Math.min(draft.stageIndex, stages.length - 1)], Math.min(draft.stageIndex, stages.length - 1), stages.length)}</section></div>`
-    : `<div class="empty"><h2>What happens first?</h2><p>Add a stage with its purpose and expected result. Start with what you actually do.</p><button class="primary" data-action="add-stage">Add the first stage</button></div>`;
-  return `<div class="page-header"><div><h1>Workflow</h1><p>Stages in the order you run them.</p></div><div class="actions"><button class="secondary" data-action="close-draft">${icon('arrow-left')} All workflows</button></div></div><div class="workflow-toolbar"><div><input class="workflow-name" id="workflow-name" aria-label="Workflow name" placeholder="Name this workflow" value="${esc(draft.title)}" maxlength="240"><small>${stages.length} ${stages.length === 1 ? 'stage' : 'stages'}${draft.dirty ? ' · unsaved changes' : ''}</small></div><div class="button-row">${draft.id ? '<button class="secondary" data-action="export-draft">Export Markdown</button>' : ''}<button class="primary" data-action="save-draft" ${draft.dirty ? '' : 'disabled'}>Save changes</button></div></div>${body}<div class="notice">A workflow describes your process. It does not run agents or track an active project's progress.</div>`;
-}
-
-/* ---------- skills ---------- */
-
-function renderSkillEditor() {
-  const draft = state.draft;
-  return `<div class="page-header"><div><h1>Skill</h1><p>Instructions an agent can follow, kept as a document.</p></div><div class="actions"><button class="secondary" data-action="close-draft">${icon('arrow-left')} All skills</button></div></div><div class="skill-layout"><nav class="skill-outline"><strong>DOCUMENT</strong><button class="active">${esc(draft.title || 'Untitled skill')}</button><p>Keep a source link as optional evidence, never as the skill itself.</p></nav><section class="skill-document"><div class="field"><label for="skill-name">Skill name</label><input id="skill-name" data-skill-field="title" value="${esc(draft.title)}" placeholder="e.g. review-an-interface" maxlength="240"></div><div class="field"><label for="skill-when">When to use it</label><textarea id="skill-when" data-skill-field="trigger" rows="2" placeholder="The situation that should trigger this skill.">${esc(draft.trigger)}</textarea></div><div class="field"><label for="skill-instructions">Instructions</label><textarea id="skill-instructions" class="skill-code" data-skill-field="content" rows="14" placeholder="Write the actual instructions. Markdown is supported.">${esc(draft.content)}</textarea></div><div class="stage-controls"><small class="field-hint">${draft.dirty ? 'Unsaved changes' : 'Saved'}</small><div class="button-row">${draft.id ? '<button class="secondary" data-action="export-draft">Export SKILL.md</button>' : ''}<button class="primary" data-action="save-draft" ${draft.dirty ? '' : 'disabled'}>Save changes</button></div></div></section></div>`;
-}
-
-function renderSkills() {
-  if (state.draft && state.draft.kind === 'skill') return renderSkillEditor();
-  const head = header('Skills', 'Reusable instructions, written to be read and refined.', `<button class="secondary" data-action="import-skill">Import SKILL.md</button><button class="primary" data-action="new-skill">${icon('plus')} Write a skill</button>`);
-  if (!state.entries.length) return head + `<div class="empty"><h2>Keep the instructions themselves.</h2><p>Write when to use a skill and what it should do, or bring an existing SKILL.md. A source link is optional evidence, not the skill.</p><button class="primary" data-action="new-skill">Write your first skill</button></div>`;
-  return head + `<div class="entry-list">${state.entries.map((entry) => `<button class="entry-row" data-open-skill="${esc(entry.id)}"><span class="entry-kind">Skill</span><span class="entry-main"><strong>${esc(entry.title)}</strong><p>${esc(entry.trigger || entry.summary || 'No trigger written yet')}</p></span><span class="entry-date">${esc(dateLabel(entry.updated_at))}</span></button>`).join('')}</div>`;
 }
 
 /* ---------- projects ---------- */
@@ -637,7 +497,7 @@ function captureFields(kind, prefix, value = {}, options = {}) {
   if (kind === 'prompt') return body('Prompt', true, 'Paste or write your prompt.', 12);
   if (kind === 'note') return noteFields(prefix, value, options.preview) + details(input('title', 'Title (optional)', { placeholder: 'Taken from the first line if left blank' }) + projectSelect(prefix + '-project', value.project));
   if (kind === 'tool') return input('title', 'Tool name', { required: true, placeholder: 'e.g. Penpot' }) + input('url', 'Website (optional)', { type: 'url', placeholder: 'https://…', max: 4096 }) + body('What do you use it for? (optional)', false, 'A short note for yourself.', 3) + details(projectSelect(prefix + '-project', value.project) + `<div class="field"><label for="${prefix}-status">Your usage</label><select id="${prefix}-status" name="status">${Object.entries(state.meta.statuses).map(([key, label]) => `<option value="${key}" ${key === (value.status || 'inbox') ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></div>`);
-  if (kind === 'resource') return input('url', 'Link', { required: true, type: 'url', placeholder: 'https://…', max: 4096 }) + details(input('title', 'Title (optional)', { placeholder: 'Hermes will name the link if left blank' }) + body('Description (optional)', false, 'How would this be useful to you? Leave blank for Hermes to describe it.', 3) + projectSelect(prefix + '-project', value.project));
+  if (kind === 'resource') return input('url', 'Link', { required: true, type: 'url', placeholder: 'https://…', max: 4096 }) + details(input('title', 'Title (optional)', { placeholder: 'Filled in for you if left blank' }) + body('Description (optional)', false, 'How would this be useful to you? Leave blank to have it filled in.', 3) + projectSelect(prefix + '-project', value.project));
   return input('title', 'Screenshot name (optional)', { placeholder: 'A useful name for this screenshot' }) + projectSelect(prefix + '-project', value.project) + body('Notes (optional)', false, '', 3) + details(input('url', 'Source website (optional)', { type: 'url', max: 4096, placeholder: 'https://…' }));
 }
 
@@ -752,13 +612,6 @@ function resetFilters() {
 }
 
 async function showView(view, hash = '#' + view) {
-  if (state.draft && state.draft.dirty) {
-    const proceed = await confirmAction('Discard unsaved changes?', 'The open document has changes that are not saved yet.');
-    if (!proceed) return;
-    state.draft = null;
-  }
-  state.draft = null;
-  state.undo = null;
   state.view = view;
   state.openProject = '';
   if (location.hash !== hash) history.replaceState(null, '', hash);
@@ -789,32 +642,6 @@ function confirmAction(title, message, acceptLabel) {
     $('#confirm-cancel').addEventListener('click', onCancel);
     dialog.addEventListener('cancel', onCancel);
   });
-}
-
-function download(name, text) {
-  const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-function workflowMarkdown(draft) {
-  const lines = ['# ' + (draft.title || 'Untitled workflow'), ''];
-  draft.stages.forEach((stage, index) => {
-    lines.push(`## ${index + 1}. ${stage.name || 'Stage'}`, '', stage.purpose || '', '');
-    if (stage.inputs) lines.push('Inputs: ' + stage.inputs, '');
-    if (stage.outputs) lines.push('Expected outputs: ' + stage.outputs, '');
-    if (stage.instructions) lines.push(stage.instructions, '');
-    if (stage.refs.length) lines.push('References: ' + stage.refs.join(', '), '');
-  });
-  return lines.join('\n');
-}
-
-function skillMarkdown(draft) {
-  return ['---', 'name: ' + JSON.stringify(draft.title || 'untitled-skill'), '---', '', '# ' + (draft.title || 'Untitled skill'), '', '## When to use', draft.trigger || '', '', draft.content || '', ''].join('\n');
 }
 
 /* ---------- uploads ---------- */
@@ -893,70 +720,11 @@ async function submitUpload() {
   }
 }
 
-/* ---------- draft persistence ---------- */
-
-function newWorkflowDraft() {
-  state.view = 'workflows';
-  state.draft = { kind: 'workflow', id: null, version: null, title: 'Untitled workflow', stages: [{ name: '', purpose: '', inputs: '', outputs: '', instructions: '', refs: [] }], stageIndex: 0, dirty: true };
-  render();
-  $('#workflow-name')?.focus();
-}
-
-function newSkillDraft() {
-  state.view = 'skills';
-  state.draft = { kind: 'skill', id: null, version: null, title: '', trigger: '', content: '', dirty: true };
-  render();
-  $('#skill-name')?.focus();
-}
-
-async function openWorkflow(entryId) {
-  const entry = await api('/api/entries/' + entryId);
-  state.view = 'workflows';
-  state.draft = { kind: 'workflow', id: entry.id, version: entry.version, title: entry.title, stages: entry.stages.length ? entry.stages : [{ name: '', purpose: '', inputs: '', outputs: '', instructions: '', refs: [] }], stageIndex: 0, dirty: false };
-  render();
-}
-
-async function openSkill(entryId) {
-  const entry = await api('/api/entries/' + entryId);
-  state.view = 'skills';
-  state.draft = { kind: 'skill', id: entry.id, version: entry.version, title: entry.title, trigger: entry.trigger, content: entry.content, dirty: false };
-  render();
-}
-
-async function saveDraft() {
-  const draft = state.draft;
-  if (!draft || !draft.dirty) return;
-  const body = draft.kind === 'workflow'
-    ? { kind: 'workflow', title: draft.title.trim() || 'Untitled workflow', stages: draft.stages }
-    : { kind: 'skill', title: draft.title.trim(), trigger: draft.trigger, content: draft.content };
-  if (draft.kind === 'skill' && !body.title) {
-    toast('Give the skill a name first.');
-    $('#skill-name')?.focus();
-    return;
-  }
-  status('Saving…', 'busy');
-  try {
-    const saved = draft.id
-      ? await api('/api/entries/' + draft.id, { method: 'PATCH', body: JSON.stringify({ ...body, version: draft.version }) })
-      : await api('/api/entries', { method: 'POST', body: JSON.stringify(body) });
-    draft.id = saved.id;
-    draft.version = saved.version;
-    draft.dirty = false;
-    status('Saved');
-    toast('Saved.');
-    await loadMeta();
-    render();
-  } catch (error) {
-    status('Failed', 'failed');
-    toast(error.message);
-  }
-}
-
 /* ---------- listeners ---------- */
 
 function afterRender() {
   if (state.filters.q) $('#search').value = state.filters.q;
-  if (state.view === 'workflow') wireFlowLinks();
+  if (showsSkills()) wireFlowLinks();
 }
 
 $('#search').addEventListener('input', debounce(async event => {
@@ -983,10 +751,7 @@ document.addEventListener('click', async (event) => {
   if (button.dataset.tag !== undefined) { state.filters.tag = button.dataset.tag; await loadEntries(); render(); return; }
   if (button.dataset.viewer) { await openViewer(button.dataset.viewer); return; }
   if (button.dataset.edit) { await openEntry(button.dataset.edit); return; }
-  if (button.dataset.openFlow) { await openWorkflow(button.dataset.openFlow); return; }
-  if (button.dataset.openSkill) { await openSkill(button.dataset.openSkill); return; }
   if (button.dataset.project) { state.openProject = button.dataset.project; await loadProject(button.dataset.project); render(); return; }
-  if (button.dataset.stage !== undefined) { state.draft.stageIndex = Number(button.dataset.stage); render(); return; }
   if (button.dataset.close) { closeDialog('#' + button.dataset.close); return; }
   if (button.dataset.canvas) { await saveAppearance({ canvas: button.dataset.canvas }); return; }
   if (button.dataset.sidebar) { await saveAppearance({ sidebar: button.dataset.sidebar }); return; }
@@ -1022,88 +787,8 @@ document.addEventListener('click', async (event) => {
   }
   if (action === 'new-entry') { prepareEntryForm(null, button.dataset.kind || 'note'); return; }
   if (action === 'clear-filters') { resetFilters(); await refresh(); return; }
-  if (action === 'new-workflow') { newWorkflowDraft(); return; }
-  if (action === 'new-skill') { newSkillDraft(); return; }
-  if (action === 'close-draft') {
-    if (state.draft.dirty) {
-      const proceed = await confirmAction('Discard unsaved changes?', 'This document has changes that are not saved yet.');
-      if (!proceed) return;
-    }
-    state.draft = null;
-    await refresh();
-    return;
-  }
-  if (action === 'save-draft') { await saveDraft(); return; }
-  if (action === 'edit-prompt') { await editPrompt(button.dataset.file); return; }
-  if (action === 'prompt-history') { await openHistory(button.dataset.file); return; }
-  if (action === 'undo-prompt') { await restorePrompt(state.undo.file, state.undo.commit, 'Undone and saved to GitHub.', button); return; }
-  if (action === 'restore-prompt') { await restorePrompt(button.dataset.file, button.dataset.commit, 'Restored and saved to GitHub.', button); return; }
-  if (action === 'export-draft') {
-    if (state.draft.kind === 'workflow') download('workflow.md', workflowMarkdown(state.draft));
-    else download('SKILL.md', skillMarkdown(state.draft));
-    return;
-  }
-  if (action === 'add-stage') {
-    state.draft.stages.push({ name: '', purpose: '', inputs: '', outputs: '', instructions: '', refs: [] });
-    state.draft.stageIndex = state.draft.stages.length - 1;
-    state.draft.dirty = true;
-    render();
-    $('#stage-name')?.focus();
-    return;
-  }
-  if (action === 'stage-up' || action === 'stage-down') {
-    const index = state.draft.stageIndex;
-    const target = action === 'stage-up' ? index - 1 : index + 1;
-    if (target < 0 || target >= state.draft.stages.length) return;
-    [state.draft.stages[index], state.draft.stages[target]] = [state.draft.stages[target], state.draft.stages[index]];
-    state.draft.stageIndex = target;
-    state.draft.dirty = true;
-    render();
-    return;
-  }
-  if (action === 'stage-remove') {
-    if (state.draft.stages.length === 1) { toast('A workflow needs at least one stage.'); return; }
-    state.draft.stages.splice(state.draft.stageIndex, 1);
-    state.draft.stageIndex = Math.max(0, state.draft.stageIndex - 1);
-    state.draft.dirty = true;
-    render();
-    return;
-  }
   if (action === 'close-project') { state.openProject = ''; state.entries = []; await refresh(); return; }
-  if (action === 'import-skill') { $('#skill-import').click(); return; }
   if (action === 'import-notes') { $('#note-import').click(); return; }
-});
-
-document.addEventListener('input', (event) => {
-  const target = event.target;
-  if (!state.draft) return;
-  if (target.id === 'prompt-text') {
-    state.draft.content = target.value;
-    state.draft.dirty = target.value !== promptFile(state.draft.file).source;
-    return;
-  }
-  if (target.dataset.stageField !== undefined) {
-    state.draft.stages[state.draft.stageIndex][target.dataset.stageField] = target.value;
-    state.draft.dirty = true;
-    const save = $('[data-action="save-draft"]');
-    if (save) save.disabled = false;
-    const stageLabel = $(`.stage-button[data-stage="${state.draft.stageIndex}"]`);
-    if (stageLabel && target.dataset.stageField === 'name') stageLabel.lastChild.textContent = target.value || 'Untitled stage';
-    return;
-  }
-  if (target.id === 'workflow-name') {
-    state.draft.title = target.value;
-    state.draft.dirty = true;
-    const save = $('[data-action="save-draft"]');
-    if (save) save.disabled = false;
-    return;
-  }
-  if (target.dataset.skillField !== undefined) {
-    state.draft[target.dataset.skillField] = target.value;
-    state.draft.dirty = true;
-    const save = $('[data-action="save-draft"]');
-    if (save) save.disabled = false;
-  }
 });
 
 document.addEventListener('change', async (event) => {
@@ -1284,22 +969,6 @@ document.addEventListener('keydown', event => {
 });
 window.addEventListener('blur', () => { lastSpaceAt = 0; });
 
-$('#skill-import')?.addEventListener('change', async (event) => {
-  const file = event.target.files[0];
-  event.target.value = '';
-  if (!file) return;
-  if (file.size > 200000) { toast('Use a Markdown file under 200 KB.'); return; }
-  const text = await file.text();
-  const heading = text.match(/^#\s+(.+)$/m);
-  const name = file.name.replace(/\.md$/i, '');
-  newSkillDraft();
-  state.draft.title = heading ? heading[1].trim() : name;
-  state.draft.content = text;
-  state.draft.dirty = true;
-  render();
-  toast('Loaded. Review it, then save.');
-});
-
 $('#note-import')?.addEventListener('change', async (event) => {
   const files = [...event.target.files];
   event.target.value = '';
@@ -1380,7 +1049,7 @@ setInterval(async () => {
 window.addEventListener('hashchange', () => {
   const view = viewFromHash();
   if (view !== state.view) showView(view, location.hash);
-  else if (view === 'workflow') showStep();
+  else if (showsSkills()) showStep();
 });
 
 (async function boot() {

@@ -17,9 +17,10 @@ Neutral, no blue cast. Two independent tones: the page background and the sideba
 
 ## Structure
 
-- My workflow is a diagram of the steps above the chosen prompt. Below 860px of content width the diagram becomes a list, and a prompt opens on its own with a link back. Editing happens in place of the prompt; after a save, a one-line notice offers Undo, and History shows what each version changed.
-- Three views with distinct shapes rather than one generic card: Inspirations is a screenshot grid, Workflows is a stage editor, Skills is a document editor.
-- Sidebar groups: Inspirations, Workflows, Skills, then KEEP (Resources, Prompts, Notes, Tools), then MORE (Inbox, Projects, Archive), with Settings in the footer cluster.
+- My workflow is a diagram of the steps above the chosen prompt. Below 860px of content width the diagram becomes a list, and a prompt opens on its own with a link back. It is read-only: the prompts are changed in Git.
+- Skills is a grouped list. A chosen skill opens on its own in the same reader, with a link back.
+- Views with distinct shapes rather than one generic card: Inspirations is a screenshot grid, My workflow is a diagram, Resources is a list of links.
+- Sidebar groups: Inspirations, My workflow, Skills, then KEEP (Resources, Prompts, Notes, Tools), then MORE (Inbox, Projects, Archive), with Settings in the footer cluster.
 - Inspirations leads with the image. Project assignment is optional, below the upload area. A native dropdown lists persistent projects; creation is available beside it.
 - Notes lead with the body; title and project are collapsed below. Prompts contain exactly one field. Tools have their own name/website/usage-note form. Type-specific Add actions never offer a type switch; Quick capture switches the actual fields and retains each type's draft.
 

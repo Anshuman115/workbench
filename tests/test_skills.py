@@ -1,172 +1,99 @@
 import json
-import shutil
+import os
 import subprocess
-import tempfile
-import threading
-from pathlib import Path
 
 import pytest
 
-from scripts.skills_editor import Server
 from tests.test_auth import login, make_app
 
 SOURCE = '---\nname: tdd\ndescription: "Test first."\n---\n\n# TDD\n\n<rules>\n\n- Say <why>\n\n</rules>\n\n<script>alert(1)</script>\n'
+WORKFLOW = {"steps": [{"skill": "tdd"}], "groups": []}
 
 
-def git(folder, *args):
-    return subprocess.run(["git", "-C", str(folder), *args], check=True, capture_output=True, text=True).stdout.strip()
-
-
-@pytest.fixture
-def repo(tmp_path, monkeypatch):
-    for role in ("AUTHOR", "COMMITTER"):
-        monkeypatch.setenv(f"GIT_{role}_NAME", "Test")
-        monkeypatch.setenv(f"GIT_{role}_EMAIL", "test@example.com")
-    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(tmp_path / "github.git")], check=True)
-    folder = tmp_path / "skills-repo"
-    subprocess.run(["git", "clone", "-q", str(tmp_path / "github.git"), str(folder)], check=True, capture_output=True)
-    skill = folder / "skills" / "tdd"
-    skill.mkdir(parents=True)
-    (folder / "workflow.json").write_text(json.dumps({"steps": [{"skill": "tdd"}], "groups": []}))
-    (skill / "SKILL.md").write_text(SOURCE)
-    (skill / "mocking.md").write_text("# Mocking\n")
-    (folder / "secret.md").write_text("private")
-    (folder / "SKILL.md").write_text("outside")
-    git(folder, "checkout", "-q", "-B", "main")
-    git(folder, "add", "-A")
-    git(folder, "commit", "-qm", "First version")
-    git(folder, "push", "-qu", "origin", "main")
-    return folder
+def push(folder, files):
+    for name, text in files.items():
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_text(text)
+    for args in (["init", "-q", "-b", "main"], ["add", "-A"], ["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "Change"]):
+        subprocess.run(["git", "-C", str(folder), *args], check=True, capture_output=True)
 
 
 @pytest.fixture
-def client(tmp_path, repo):
-    # Unix socket paths are limited to about 100 characters, so this cannot live in tmp_path.
-    sockets = Path(tempfile.mkdtemp(dir="/tmp"))
-    server = Server(sockets / "s", repo)
-    threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+def repos(tmp_path):
+    main, own = tmp_path / "main", tmp_path / "own"
+    push(main, {"workflow.json": json.dumps(WORKFLOW), "skills/tdd/SKILL.md": SOURCE, "skills/tdd/mocking.md": "# Mocking\n", "secret.md": "private", "SKILL.md": "outside"})
+    push(own, {"skills/writing/plain/SKILL.md": "---\nname: plain\ndescription: Short words.\n---\nBe brief.", "skills/writing/plain/notes/more.md": "More", "skills/solo/SKILL.md": "Alone"})
+    return main, own
+
+
+@pytest.fixture
+def client(tmp_path, repos, monkeypatch):
+    monkeypatch.setattr("workflow_app.skills.FETCH_AGAIN_AFTER", 0)
     app = make_app(tmp_path)
-    app.config.update(SKILLS_DIR=str(repo), SKILLS_SOCKET=str(sockets / "s"))
-    yield app.test_client()
-    server.shutdown()
-    server.server_close()
-    shutil.rmtree(sockets)
+    app.config["SKILL_REPOS"] = " ".join(map(str, repos))
+    return app.test_client()
 
 
-def prompt(client, name="SKILL.md"):
-    return next(item for item in client.get("/api/skills/tdd").get_json()["files"] if item["name"] == name)
-
-
-def on_github(repo, path="skills/tdd/SKILL.md"):
-    return subprocess.run(["git", "-C", str(repo.parent / "github.git"), "show", f"main:{path}"], check=True, capture_output=True, text=True).stdout
-
-
-def test_workflow_needs_a_login(client):
-    for path in ("/api/workflow", "/api/skills/tdd", "/api/skills/tdd/SKILL.md/versions"):
+def test_skills_need_a_login(client):
+    for path in ("/api/workflow", "/api/skills", "/api/skills/tdd"):
         assert client.get(path).status_code == 401
-    assert client.put("/api/skills/tdd/SKILL.md", json={}).status_code == 401
 
 
 def test_prompt_keeps_its_tags_as_text_and_lists_its_other_files(client):
     login(client)
-    assert client.get("/api/workflow").get_json()["steps"] == [{"skill": "tdd"}]
-    data = client.get("/api/skills/tdd").get_json()
+    assert client.get("/api/workflow").json == {**WORKFLOW, "current": True}
+    data = client.get("/api/skills/tdd").json
     main, extra = data["files"]
     assert data["description"] == "Test first."
     assert "&lt;rules&gt;" in main["html"] and "Say &lt;why&gt;" in main["html"]
-    assert "<script" not in main["html"]
-    assert main["source"] == SOURCE
+    assert "<script>" not in main["html"] and "description:" not in main["html"]
     assert extra["name"] == "mocking.md"
 
 
-@pytest.mark.parametrize("name", ["missing", "..", "%2e%2e", "..%2f..", "tdd%2f..", "."])
-def test_only_steps_in_the_folder_can_be_read(client, name):
+def test_other_repositories_are_listed_by_folder(client):
     login(client)
-    response = client.get("/api/skills/" + name)
-    assert response.status_code in (404, 405)
-    assert b"private" not in response.data and b"outside" not in response.data
+    assert client.get("/api/skills").json == {"current": True, "groups": [
+        {"title": "Writing", "skills": [{"skill": "plain", "does": "Short words."}]},
+        {"title": "General", "skills": [{"skill": "solo", "does": ""}]},
+    ]}
+    assert [file["name"] for file in client.get("/api/skills/plain").json["files"]] == ["SKILL.md", "notes/more.md"]
 
 
-def test_missing_files_give_a_clear_message(client, tmp_path):
+def test_a_push_shows_up_on_the_next_visit(client, repos):
     login(client)
-    client.application.config["SKILLS_DIR"] = str(tmp_path / "nothing")
-    response = client.get("/api/workflow")
-    assert response.status_code == 503
-    assert "not on this server" in response.get_json()["error"]
+    client.get("/api/skills")
+    push(repos[1], {"skills/writing/fresh/SKILL.md": "New"})
+    assert [skill["skill"] for skill in client.get("/api/skills").json["groups"][0]["skills"]] == ["fresh", "plain"]
 
 
-def test_save_reaches_github_and_undo_brings_the_old_text_back(client, repo):
-    headers = {"X-CSRF-Token": login(client)}
-    changed = SOURCE + "\nUnicode stays: é ✓\n"
-    saved = client.put("/api/skills/tdd/SKILL.md", json={"content": changed, "base": prompt(client)["base"]}, headers=headers)
-    assert saved.status_code == 200, saved.get_data(as_text=True)
-    assert prompt(client)["source"] == changed == on_github(repo)
-
-    undone = client.post("/api/skills/tdd/SKILL.md/restore", json={"commit": saved.get_json()["previous"], "base": prompt(client)["base"]}, headers=headers)
-    assert undone.status_code == 200
-    assert prompt(client)["source"] == SOURCE == on_github(repo)
-
-    versions = client.get("/api/skills/tdd/SKILL.md/versions").get_json()["versions"]
-    assert len(versions) == 3 and versions[-1]["subject"] == "First version"
-    diff = client.get("/api/skills/tdd/SKILL.md/versions/" + versions[1]["commit"]).get_json()["diff"]
-    assert "+Unicode stays: é ✓" in diff
-    assert git(repo, "status", "--porcelain") == ""
-
-
-def test_save_needs_the_csrf_token(client):
+def test_the_last_copy_stays_when_github_is_down(client, repos):
     login(client)
-    assert client.put("/api/skills/tdd/SKILL.md", json={"content": SOURCE, "base": "x"}).status_code == 403
+    client.get("/api/skills")
+    repos[1].rename(repos[1].with_name("gone"))
+    data = client.get("/api/skills").json
+    assert data["current"] is False and data["groups"][0]["skills"][0]["skill"] == "plain"
+    assert client.get("/api/skills/plain").status_code == 200
 
 
-def test_a_change_made_elsewhere_is_never_overwritten(client, repo, tmp_path):
-    headers = {"X-CSRF-Token": login(client)}
-    base = prompt(client, "mocking.md")["base"]
-    mac = tmp_path / "mac"
-    subprocess.run(["git", "clone", "-q", str(tmp_path / "github.git"), str(mac)], check=True)
-    (mac / "skills" / "tdd" / "mocking.md").write_text("# From the Mac\n")
-    git(mac, "commit", "-qam", "Mac edit")
-    git(mac, "push", "-q")
-    response = client.put("/api/skills/tdd/mocking.md", json={"content": "# From the website\n", "base": base}, headers=headers)
-    assert response.status_code == 409
-    assert on_github(repo, "skills/tdd/mocking.md") == "# From the Mac\n"
-    assert prompt(client, "mocking.md")["source"] == "# From the Mac\n"
+@pytest.mark.parametrize("name", ["..", "%2e%2e", "missing", "..%2f..", "."])
+def test_only_skills_in_the_folder_can_be_read(client, name):
+    login(client)
+    client.get("/api/skills")
+    assert client.get("/api/skills/" + name).status_code in (404, 405)
 
 
-def test_a_refused_push_changes_nothing(client, repo, tmp_path):
-    headers = {"X-CSRF-Token": login(client)}
-    git(tmp_path / "github.git", "config", "receive.maxInputSize", "1")
-    response = client.put("/api/skills/tdd/mocking.md", json={"content": "# New\n", "base": prompt(client, "mocking.md")["base"]}, headers=headers)
-    assert response.status_code == 502
-    assert prompt(client, "mocking.md")["source"] == "# Mocking\n"
-    assert git(repo, "status", "--porcelain", "--branch") == "## main...origin/main"
+def test_a_link_out_of_the_repository_is_not_followed(client, repos, tmp_path):
+    (tmp_path / "private.md").write_text("server secret")
+    link = repos[1] / "skills" / "solo" / "link.md"
+    os.symlink(tmp_path / "private.md", link)
+    push(repos[1], {"skills/solo/SKILL.md": "Changed"})
+    login(client)
+    client.get("/api/skills")
+    assert "server secret" not in client.get("/api/skills/solo").get_data(as_text=True)
 
 
-@pytest.mark.parametrize("content", ["", "   ", "# No header", SOURCE.replace("name: tdd", "name: other"), SOURCE.replace('description: "Test first."\n', ""), "x\x00", None, pytest.param(SOURCE + "x" * 200001, id="too-long")])
-def test_a_prompt_agents_could_not_find_is_refused(client, content):
-    headers = {"X-CSRF-Token": login(client)}
-    response = client.put("/api/skills/tdd/SKILL.md", json={"content": content, "base": prompt(client)["base"]}, headers=headers)
-    assert response.status_code == 400
-    assert prompt(client)["source"] == SOURCE
-
-
-@pytest.mark.parametrize("path", ["tdd/new.md", "tdd/..%2f..%2fsecret.md", "..%2f/secret.md", "tdd/.git", "tdd/workflow.json"])
-def test_only_existing_prompts_can_be_changed(client, repo, path):
-    headers = {"X-CSRF-Token": login(client)}
-    assert client.put("/api/skills/" + path, json={"content": "# Text", "base": "x"}, headers=headers, follow_redirects=True).status_code in (404, 405)
-    assert git(repo, "status", "--porcelain") == ""
-
-
-def test_a_link_out_of_the_folder_is_not_followed(client, repo):
-    headers = {"X-CSRF-Token": login(client)}
-    (repo / "skills" / "tdd" / "link.md").symlink_to(repo / "secret.md")
-    assert client.put("/api/skills/tdd/link.md", json={"content": "# Text", "base": "x"}, headers=headers).status_code == 404
-    assert (repo / "secret.md").read_text() == "private"
-
-
-def test_editing_says_so_when_the_helper_is_down(client):
-    headers = {"X-CSRF-Token": login(client)}
-    client.application.config["SKILLS_SOCKET"] = "/tmp/no-such-socket"
-    response = client.put("/api/skills/tdd/SKILL.md", json={"content": SOURCE + "x", "base": "x"}, headers=headers)
-    assert response.status_code == 503
-    assert "not available" in response.get_json()["error"]
-    assert client.get("/api/skills/tdd").status_code == 200
+def test_without_repositories_the_page_says_so(tmp_path):
+    client = make_app(tmp_path).test_client()
+    login(client)
+    answer = client.get("/api/skills")
+    assert answer.status_code == 503 and "No skills repository" in answer.json["error"]

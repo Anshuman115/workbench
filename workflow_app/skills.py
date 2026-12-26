@@ -1,87 +1,117 @@
-"""View of the skills repository. Its files are the only copy; nothing is stored here.
+"""Shows the workflow and the skills from Git repositories. Git is the only place to change them.
 
-This app can only read them. Changes go through scripts/skills_editor.py on the host.
+Opening the page fetches the newest version, so a push is visible on the next visit. Nothing runs
+on a schedule. If a repository cannot be reached, the last fetched copy is shown.
 """
+import fcntl
 import hashlib
 import json
-import socket
+import os
+import subprocess
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from flask import abort, current_app, jsonify
 
-from .markdown_notes import MAX_CONTENT, render, split_frontmatter
-from .security import json_body
+from .markdown_notes import render, split_frontmatter
+
+FETCH_AGAIN_AFTER = 10
+KNOWN_HOSTS = Path(__file__).with_name("github_known_hosts")
 
 
-def root():
-    folder = Path(current_app.config["SKILLS_DIR"])
-    if not (folder / "workflow.json").is_file():
-        abort(503, description="The workflow files are not on this server")
-    return folder
+def fetch(url, folder, key_file):
+    """Make the folder match the repository's default branch. Returns whether that worked."""
+    stamp = folder.with_suffix(".checked")
+    if stamp.exists() and time.time() - stamp.stat().st_mtime < FETCH_AGAIN_AFTER:
+        return stamp.read_text() == "ok"
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_SSH_COMMAND": f"ssh -i '{key_file}' -o IdentitiesOnly=yes -o BatchMode=yes -o UserKnownHostsFile='{KNOWN_HOSTS}'"}
 
+    def git(*args):
+        # Links become plain text files, so a repository cannot point at other files on the server.
+        subprocess.run(["git", "-C", str(folder), "-c", "core.symlinks=false", *args], check=True, capture_output=True, timeout=10, env=env)
 
-def ask_editor(**request):
     try:
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as link:
-            link.settimeout(80)
-            link.connect(current_app.config["SKILLS_SOCKET"])
-            link.sendall(json.dumps(request).encode("utf-8") + b"\n")
-            with link.makefile("rb") as stream:
-                reply = json.loads(stream.readline())
-    except (OSError, ValueError):
-        abort(503, description="Editing is not available right now. Try again in a minute.")
-    status = reply.pop("status")
-    if status != 200:
-        abort(status, description=reply["error"])
-    return reply
+        if not (folder / ".git").is_dir():
+            folder.mkdir(parents=True, exist_ok=True)
+            git("init", "--quiet")
+        git("fetch", "--quiet", "--depth", "1", "--", url, "HEAD")
+        git("reset", "--quiet", "--hard", "FETCH_HEAD")
+        worked = True
+    except (subprocess.SubprocessError, OSError) as error:
+        current_app.logger.warning("Could not fetch a skills repository: %s", (getattr(error, "stderr", None) or b"").decode(errors="replace")[-300:] or type(error).__name__)
+        worked = False
+    stamp.write_text("ok" if worked else "failed")
+    return worked
 
 
-def check_prompt(name, file, content):
-    if not isinstance(content, str) or not content.strip() or len(content) > MAX_CONTENT or "\x00" in content:
-        abort(400, description="The prompt is empty or too long")
-    if file == "SKILL.md":
-        meta, body = split_frontmatter(content)
-        if meta.get("name") != name or not meta.get("description") or not body.strip():
-            abort(400, description=f"Keep the first lines between --- with name: {name} and a description. Agents need them to find this prompt.")
+def load(refresh):
+    """The copies of all repositories, in the configured order, and whether they are up to date."""
+    urls = current_app.config["SKILL_REPOS"].split()
+    if not urls:
+        abort(503, description="No skills repository is set up")
+    base = Path(current_app.config["STATE_DIR"]) / "skills"
+    base.mkdir(mode=0o700, exist_ok=True)
+    folders = [base / hashlib.sha256(url.encode()).hexdigest()[:16] for url in urls]
+    current = True
+    if refresh:
+        app = current_app._get_current_object()
+        key_file = app.config["SKILL_KEY_FILE"]
+
+        def update(url, folder):
+            with app.app_context():
+                return fetch(url, folder, key_file)
+
+        with open(base / "lock", "w") as lock, ThreadPoolExecutor(len(urls)) as pool:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            current = all(pool.map(update, urls, folders))
+    return [folder for folder in folders if (folder / "skills").is_dir()], current
+
+
+def skill_folders(repo):
+    """Every skill as (group, folder). skills/<name> has no group, skills/<group>/<name> has one."""
+    for item in sorted((repo / "skills").iterdir()):
+        if (item / "SKILL.md").is_file():
+            yield "", item
+        elif item.is_dir():
+            for path in sorted(item.glob("*/SKILL.md")):
+                yield item.name, path.parent
+
+
+def description(folder):
+    return split_frontmatter((folder / "SKILL.md").read_text("utf-8"))[0].get("description", "")
 
 
 def register(app):
     @app.get("/api/workflow")
     def workflow():
-        return jsonify(json.loads((root() / "workflow.json").read_text("utf-8")))
+        repos, current = load(refresh=True)
+        source = next((repo / "workflow.json" for repo in repos if (repo / "workflow.json").is_file()), None)
+        if source is None:
+            abort(503, description="No workflow.json could be read from the skills repositories")
+        return jsonify({**json.loads(source.read_text("utf-8")), "current": current})
+
+    @app.get("/api/skills")
+    def skills():
+        repos, current = load(refresh=True)
+        groups = {}
+        for repo in repos:
+            if (repo / "workflow.json").is_file():
+                continue
+            for group, folder in skill_folders(repo):
+                groups.setdefault(group, []).append({"skill": folder.name, "does": description(folder)})
+        named = [{"title": group.replace("-", " ").capitalize() or "General", "skills": groups[group]} for group in sorted(groups, key=lambda name: (not name, name))]
+        return jsonify(groups=named, current=current)
 
     @app.get("/api/skills/<name>")
     def skill(name):
-        folders = {item.name: item for item in (root() / "skills").iterdir() if (item / "SKILL.md").is_file()}
-        if name not in folders:
-            abort(404, description="That step does not exist")
-        description, files = "", []
-        for path in sorted(folders[name].glob("*.md"), key=lambda item: (item.name != "SKILL.md", item.name)):
-            payload = path.read_bytes()
-            source = payload.decode("utf-8")
-            body = source
-            if path.name == "SKILL.md":
-                meta, body = split_frontmatter(source)
-                description = meta.get("description", "")
-            files.append({"name": path.name, "html": render(body, literal_html=True), "source": source, "base": hashlib.sha256(payload).hexdigest()})
-        return jsonify(name=name, description=description, files=files)
-
-    @app.put("/api/skills/<name>/<file>")
-    def save_prompt(name, file):
-        body = json_body()
-        content = body.get("content")
-        check_prompt(name, file, content)
-        return jsonify(ask_editor(action="save", skill=name, file=file, content=content.replace("\r\n", "\n"), base=body.get("base")))
-
-    @app.get("/api/skills/<name>/<file>/versions")
-    def prompt_versions(name, file):
-        return jsonify(ask_editor(action="history", skill=name, file=file))
-
-    @app.get("/api/skills/<name>/<file>/versions/<commit>")
-    def prompt_version(name, file, commit):
-        return jsonify(ask_editor(action="version", skill=name, file=file, commit=commit))
-
-    @app.post("/api/skills/<name>/<file>/restore")
-    def restore_prompt(name, file):
-        body = json_body()
-        return jsonify(ask_editor(action="restore", skill=name, file=file, commit=body.get("commit"), base=body.get("base")))
+        repos, _ = load(refresh=False)
+        folder = next((folder for repo in repos for _, folder in skill_folders(repo) if folder.name == name), None)
+        if folder is None:
+            abort(404, description="That skill does not exist")
+        files = []
+        for path in sorted(folder.rglob("*.md"), key=lambda item: (item != folder / "SKILL.md", str(item))):
+            source = path.read_text("utf-8")
+            body = split_frontmatter(source)[1] if path.name == "SKILL.md" else source
+            files.append({"name": path.relative_to(folder).as_posix(), "html": render(body, literal_html=True)})
+        return jsonify(name=name, description=description(folder), files=files)

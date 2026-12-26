@@ -12,8 +12,8 @@ def create_app(config=None):
     app = Flask(__name__, static_folder=None)
     app.config.update(
         STATE_DIR=os.environ.get("WORKFLOW_STATE_DIR", "/var/lib/workbench"),
-        SKILLS_DIR=os.environ.get("WORKFLOW_SKILLS_DIR", "/skills"),
-        SKILLS_SOCKET=os.environ.get("WORKFLOW_SKILLS_SOCKET", "/run/skills/editor.sock"),
+        SKILL_REPOS=os.environ.get("WORKFLOW_SKILL_REPOS", ""),
+        SKILL_KEY_FILE=os.environ.get("WORKFLOW_SKILL_KEY_FILE", "/dev/null"),
         PASSWORD_HASH=None,
         COOKIE_SECURE=True,
         PUBLIC_ORIGIN=os.environ.get("WORKFLOW_PUBLIC_ORIGIN", "https://localhost"),

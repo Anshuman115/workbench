@@ -56,20 +56,6 @@ def test_an_inspiration_requires_a_screenshot_not_a_website(tmp_path):
     assert saved.json["project"] == "Interface study / Navigation" and saved.json["folder"] == "Navigation"
 
 
-def test_a_workflow_keeps_ordered_stages_and_a_skill_keeps_its_trigger(tmp_path):
-    _, client, headers = auth_client(tmp_path)
-    stages = [{"name": "Understand", "purpose": "Agree the outcome", "inputs": "A problem", "outputs": "A decision", "instructions": "Write it down", "refs": ["Review an interface"]}, {"name": "Verify", "purpose": "Check the result", "inputs": "A preview", "outputs": "Evidence", "instructions": "Use real data", "refs": []}]
-    flow = client.post("/api/entries", json={"kind": "workflow", "title": "Ship a feature", "stages": stages}, headers=headers)
-    assert flow.status_code == 201
-    assert [s["name"] for s in flow.json["stages"]] == ["Understand", "Verify"]
-    reordered = client.patch("/api/entries/" + flow.json["id"], json={"version": 1, "stages": list(reversed(stages))}, headers=headers)
-    assert [s["name"] for s in reordered.json["stages"]] == ["Verify", "Understand"]
-    skill = client.post("/api/entries", json={"kind": "skill", "title": "review-an-interface", "trigger": "Use when reviewing a UI before release.", "content": "## Understand the task"}, headers=headers)
-    assert skill.status_code == 201
-    assert skill.json["trigger"].startswith("Use when")
-    assert "**Use when:** Use when reviewing a UI before release." in client.get("/api/entries/" + skill.json["id"] + "/markdown").get_data(as_text=True)
-
-
 def test_retired_kinds_map_onto_the_current_model(tmp_path):
     _, client, headers = auth_client(tmp_path)
     assert client.post("/api/entries", json={"kind": "software", "title": "Old tool"}, headers=headers).json["kind"] == "tool"
@@ -112,7 +98,7 @@ def test_archive_is_reversible_and_history_can_restore_a_revision(tmp_path):
 
 def test_every_requested_entry_type_can_be_saved_and_downloaded(tmp_path):
     _, client, headers = auth_client(tmp_path)
-    for kind in ["resource", "tool", "prompt", "skill", "workflow", "note"]:
+    for kind in ["resource", "tool", "prompt", "note"]:
         response = client.post("/api/entries", json={"title": kind, "kind": kind, "content": "Useful custom content"}, headers=headers)
         assert response.status_code == 201
         download = client.get("/api/entries/" + response.json["id"] + "/markdown")
@@ -123,8 +109,8 @@ def test_every_requested_entry_type_can_be_saved_and_downloaded(tmp_path):
     assert shot.status_code == 201
     assert "Screenshot" in client.get("/api/entries/" + shot.json["id"] + "/markdown").get_data(as_text=True)
     meta = client.get("/api/meta").json
-    assert meta["stats"]["total"] == 7
-    assert set(meta["kinds"]) == {"resource", "tool", "prompt", "skill", "workflow", "note", "inspiration"}
+    assert meta["stats"]["total"] == 5
+    assert set(meta["kinds"]) == {"resource", "tool", "prompt", "note", "inspiration"}
 
 
 def test_text_capture_uses_the_body_for_its_title_and_keeps_prompt_whitespace(tmp_path):

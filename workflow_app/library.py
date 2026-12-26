@@ -9,11 +9,10 @@ from flask import Response, abort, jsonify, request
 from .security import json_body
 from .storage import get_db, project_path
 
-KINDS = {"inspiration": "Inspirations", "workflow": "Workflows", "skill": "Skills", "resource": "Resources", "tool": "Tools", "prompt": "Prompts", "note": "Notes"}
+KINDS = {"inspiration": "Inspirations", "resource": "Resources", "tool": "Tools", "prompt": "Prompts", "note": "Notes"}
 LEGACY_KINDS = {"software": "tool", "template": "resource"}
 STATUSES = {"inbox": "Inbox", "reference": "Reference", "trying": "Trying", "adopted": "Adopted", "rejected": "Not for me"}
-FIELDS = ("kind", "title", "url", "summary", "content", "tags", "status", "favorite", "archived", "image_id", "folder", "project", "stages", "trigger")
-STAGE_TEXT = (("name", 160), ("purpose", 1000), ("inputs", 1000), ("outputs", 1000), ("instructions", 20000))
+FIELDS = ("kind", "title", "url", "summary", "content", "tags", "status", "favorite", "archived", "image_id", "folder", "project")
 
 
 def timestamp():
@@ -24,31 +23,6 @@ def text(value, name, maximum):
     if not isinstance(value, str) or len(value) > maximum or "\x00" in value:
         abort(400, description=f"Invalid {name}")
     return value
-
-
-def validate_stages(value):
-    if not isinstance(value, list) or len(value) > 60:
-        abort(400, description="A workflow keeps at most 60 stages")
-    stages = []
-    for item in value:
-        if not isinstance(item, dict) or set(item) - {"name", "purpose", "inputs", "outputs", "instructions", "refs"}:
-            abort(400, description="Invalid workflow stage")
-        stage = {}
-        for name, limit in STAGE_TEXT:
-            stage[name] = text(item.get(name, ""), "stage " + name, limit).strip()
-        refs = item.get("refs", [])
-        if not isinstance(refs, list) or len(refs) > 20:
-            abort(400, description="A stage links at most 20 references")
-        clean_refs = []
-        for ref in refs:
-            ref = text(ref, "stage reference", 160).strip()
-            if ref and ref not in clean_refs:
-                clean_refs.append(ref)
-        stage["refs"] = clean_refs
-        if not stage["name"] and not stage["instructions"]:
-            continue
-        stages.append(stage)
-    return stages
 
 
 def validate_entry(data, require_image=True):
@@ -74,8 +48,6 @@ def validate_entry(data, require_image=True):
         existing = get_db().execute("SELECT name FROM projects WHERE name=? COLLATE NOCASE", (project,)).fetchone()
         if existing:
             project = existing[0]
-    trigger = text(data.get("trigger", ""), "trigger", 400).strip()
-    stages = validate_stages(data.get("stages") or [])
     title = text(data.get("title", ""), "title", 240).strip()
     content = text(data.get("content", ""), "content", 200000)
     if not title:
@@ -107,18 +79,18 @@ def validate_entry(data, require_image=True):
             abort(400, description="Upload an image before attaching it")
     if require_image and kind == "inspiration" and not image_id:
         abort(400, description="An inspiration needs a screenshot, not a website link")
-    return {"_title_user": bool(str(data.get("title", "")).strip()), "_description_user": bool((content + summary).strip()), "kind": kind, "status": status, "url": url, "title": title, "summary": summary, "content": content, "tags": clean_tags, "favorite": data.get("favorite", False), "archived": data.get("archived", False), "image_id": image_id, "folder": folder, "project": project, "stages": stages, "trigger": trigger}
+    return {"_title_user": bool(str(data.get("title", "")).strip()), "_description_user": bool((content + summary).strip()), "kind": kind, "status": status, "url": url, "title": title, "summary": summary, "content": content, "tags": clean_tags, "favorite": data.get("favorite", False), "archived": data.get("archived", False), "image_id": image_id, "folder": folder, "project": project}
 
 
 def entry_record(row, include_content=True):
     data = dict(row)
     data["tags"] = json.loads(data["tags"])
-    data["stages"] = json.loads(data.get("stages") or "[]")
+    for unused in ("stages", "trigger"):
+        data.pop(unused, None)
     data["kind"] = LEGACY_KINDS.get(data["kind"], data["kind"])
     data["favorite"] = bool(data["favorite"])
     data["archived"] = bool(data["archived"])
     data["image_url"] = "/assets/" + data["image_id"] if data["image_id"] else None
-    data["stage_count"] = len(data["stages"])
     data["collections"] = [r[0] for r in get_db().execute("SELECT collection_id FROM collection_entries WHERE entry_id=? ORDER BY collection_id", (data["id"],))]
     if data["kind"] == "resource":
         description = data["content"] if data["content"].strip() else data["summary"]
@@ -129,7 +101,6 @@ def entry_record(row, include_content=True):
         data["enrichment_error"] = job["error"] if job else ""
     if not include_content:
         data.pop("content", None)
-        data.pop("stages", None)
     return data
 
 
@@ -168,7 +139,7 @@ def insert_entry(db, data, entry_id=None, collections=None):
     now = timestamp()
     if data["project"]:
         db.execute("INSERT OR IGNORE INTO projects(name) VALUES (?)", (data["project"],))
-    db.execute("INSERT INTO entries(id, kind, title, url, summary, content, tags, status, favorite, archived, image_id, folder, project, stages, trigger, version, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)", (entry_id, data["kind"], data["title"], data["url"], data["summary"], data["content"], json.dumps(data["tags"]), data["status"], int(data["favorite"]), int(data["archived"]), data["image_id"], data["folder"], data["project"], json.dumps(data["stages"]), data["trigger"], now, now))
+    db.execute("INSERT INTO entries(id, kind, title, url, summary, content, tags, status, favorite, archived, image_id, folder, project, version, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)", (entry_id, data["kind"], data["title"], data["url"], data["summary"], data["content"], json.dumps(data["tags"]), data["status"], int(data["favorite"]), int(data["archived"]), data["image_id"], data["folder"], data["project"], now, now))
     if collections is not None:
         replace_memberships(db, entry_id, collections)
     from .resource_enrichment import track_created
@@ -190,7 +161,7 @@ def update_entry(db, entry_id, current, patch):
         data["folder"] = text(patch.get("folder", current["folder"]), "folder", 120)
     if data["project"]:
         db.execute("INSERT OR IGNORE INTO projects(name) VALUES (?)", (data["project"],))
-    db.execute("UPDATE entries SET kind=?, title=?, url=?, summary=?, content=?, tags=?, status=?, favorite=?, archived=?, image_id=?, folder=?, project=?, stages=?, trigger=?, version=version+1, updated_at=? WHERE id=? AND version=?", (data["kind"], data["title"], data["url"], data["summary"], data["content"], json.dumps(data["tags"]), data["status"], int(data["favorite"]), int(data["archived"]), data["image_id"], data["folder"], data["project"], json.dumps(data["stages"]), data["trigger"], timestamp(), entry_id, current["version"]))
+    db.execute("UPDATE entries SET kind=?, title=?, url=?, summary=?, content=?, tags=?, status=?, favorite=?, archived=?, image_id=?, folder=?, project=?, version=version+1, updated_at=? WHERE id=? AND version=?", (data["kind"], data["title"], data["url"], data["summary"], data["content"], json.dumps(data["tags"]), data["status"], int(data["favorite"]), int(data["archived"]), data["image_id"], data["folder"], data["project"], timestamp(), entry_id, current["version"]))
     if "collections" in patch:
         replace_memberships(db, entry_id, patch["collections"])
     from .resource_enrichment import track_updated
@@ -205,23 +176,10 @@ def markdown(data):
     if data.get("project"):
         lines.append("project: " + json.dumps(data["project"], ensure_ascii=False))
     lines.extend(["source: " + json.dumps(data["url"], ensure_ascii=False), "---", "", "# " + data["title"], ""])
-    if data.get("trigger"):
-        lines.extend(["**Use when:** " + data["trigger"], ""])
     if data["summary"]:
         lines.extend([data["summary"], ""])
     if data["url"]:
         lines.extend(["Source: " + data["url"], ""])
-    if data.get("stages"):
-        for index, stage in enumerate(data["stages"], 1):
-            lines.extend(["## " + str(index) + ". " + (stage["name"] or "Stage"), "", stage["purpose"], ""])
-            if stage["inputs"]:
-                lines.extend(["Inputs: " + stage["inputs"], ""])
-            if stage["outputs"]:
-                lines.extend(["Expected outputs: " + stage["outputs"], ""])
-            if stage["instructions"]:
-                lines.extend([stage["instructions"], ""])
-            if stage["refs"]:
-                lines.extend(["References: " + ", ".join(stage["refs"]), ""])
     if data["content"]:
         lines.extend([data["content"], ""])
     return "\n".join(lines)
