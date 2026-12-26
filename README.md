@@ -42,7 +42,7 @@ Back up at any time with `docker compose exec app python -m workflow_app.backup_
 
 ## Show your skills
 
-Set `WORKFLOW_SKILL_REPOS` to one or more Git addresses. Each repository keeps its skills in `skills/<name>/SKILL.md` or `skills/<group>/<name>/SKILL.md`, and each group becomes a heading. The repository with a `workflow.json` in its top folder is drawn on My workflow. The others are listed on Skills.
+Set `WORKFLOW_SKILL_REPOS` to one or more Git addresses. Each repository keeps its skills in `skills/<name>/SKILL.md` or `skills/<group>/<name>/SKILL.md`, and each group becomes a heading. The repository with a `workflow.json` in its top folder is drawn on My workflow, together with the Markdown files in its `rules/` folder: rules that the workflow copies into each project. The others are listed on Skills.
 
 The website shows its last copy at once and checks for changes each time you open either page, so a push shows up within a few seconds. It never writes to them: change the files in Git. For a private repository, use its SSH address and a [read-only deploy key](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys).
 

@@ -15,7 +15,7 @@ from pathlib import Path
 
 from flask import abort, current_app, jsonify, request
 
-from .markdown_notes import render, split_frontmatter
+from .markdown_notes import first_heading, render, split_frontmatter
 
 FETCH_AGAIN_AFTER = 10
 KNOWN_HOSTS = Path(__file__).with_name("github_known_hosts")
@@ -80,6 +80,15 @@ def skill_folders(repo):
                 yield item.name, path.parent
 
 
+def workflow_repo(repos):
+    return next((repo for repo in repos if (repo / "workflow.json").is_file()), None)
+
+
+def rule_files(repo):
+    """The shared rules that the workflow copies into each project: every Markdown file in rules/."""
+    return sorted(path for path in (repo / "rules").glob("*.md") if path.is_file() and not path.name.startswith("."))
+
+
 def description(folder):
     return split_frontmatter((folder / "SKILL.md").read_text("utf-8"))[0].get("description", "")
 
@@ -88,10 +97,17 @@ def register(app):
     @app.get("/api/workflow")
     def workflow():
         repos, status = load()
-        source = next((repo / "workflow.json" for repo in repos if (repo / "workflow.json").is_file()), None)
-        if source is None:
+        repo = workflow_repo(repos)
+        if repo is None:
             abort(503, description="No workflow.json could be read from the skills repositories")
-        return jsonify({**json.loads(source.read_text("utf-8")), **status})
+        flow = json.loads((repo / "workflow.json").read_text("utf-8"))
+        rules = []
+        for path in rule_files(repo):
+            meta, body = split_frontmatter(path.read_text("utf-8"))
+            rules.append({"skill": path.name, "does": meta.get("description") or first_heading(body)})
+        if rules:
+            flow["groups"].append({"title": "Shared rules, copied into each project", "skills": rules})
+        return jsonify({**flow, **status})
 
     @app.get("/api/skills")
     def skills():
@@ -108,6 +124,11 @@ def register(app):
     @app.get("/api/skills/<name>")
     def skill(name):
         repos, _ = load()
+        repo = workflow_repo(repos)
+        rule = next((path for path in rule_files(repo) if path.name == name), None) if repo else None
+        if rule:
+            body = split_frontmatter(rule.read_text("utf-8"))[1]
+            return jsonify(name=name, description="", files=[{"name": name, "html": render(body, literal_html=True)}])
         folder = next((folder for repo in repos for _, folder in skill_folders(repo) if folder.name == name), None)
         if folder is None:
             abort(404, description="That skill does not exist")

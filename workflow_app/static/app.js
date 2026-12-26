@@ -129,7 +129,7 @@ async function loadEntries(loadMore = false) {
       if (request === entriesRequest) { state.flow = flow; state.skill = null; }
       return;
     }
-    const chosen = steps.find((step) => step.skill === location.hash.split('/')[1]);
+    const chosen = steps.find((step) => encodeURIComponent(step.skill) === location.hash.split('/')[1]);
     const skill = { ...(chosen || steps[0]), chosen: Boolean(chosen) };
     Object.assign(skill, await api('/api/skills/' + encodeURIComponent(skill.skill)));
     if (request !== entriesRequest) return;
@@ -360,7 +360,7 @@ function flowDiagram(steps) {
 
 function flowLink(step) {
   const note = step.optional ? 'Optional' : step.repeats;
-  return `<a href="#${state.view}/${esc(step.skill)}" class="flow-link"${step.skill === state.skill.skill && state.skill.chosen ? ' aria-current="true"' : ''}><strong>${esc(step.skill)}</strong><span>${esc(step.does)}</span>${note ? `<small>${esc(note)}</small>` : ''}</a>`;
+  return `<a href="#${state.view}/${esc(encodeURIComponent(step.skill))}" class="flow-link"${step.skill === state.skill.skill && state.skill.chosen ? ' aria-current="true"' : ''}><strong>${esc(step.skill)}</strong><span>${esc(step.does)}</span>${note ? `<small>${esc(note)}</small>` : ''}</a>`;
 }
 
 function renderFlow() {
@@ -374,7 +374,7 @@ function renderFlow() {
   const files = extra.map((file) => `<details class="flow-file" data-file="${esc(file.name)}"><summary>${esc(file.name)}</summary><div class="flow-prompt md-preview">${file.html}</div></details>`).join('');
   const notice = flow.current ? '' : '<p class="flow-notice" role="status">GitHub could not be reached. This is the last copy.</p>';
   const steps = own ? '' : flowDiagram(flow.steps) + `<ol class="flow-list">${flow.steps.map((step) => `<li class="${step.optional ? 'is-optional' : ''}">${flowLink(step)}</li>`).join('')}</ol>`;
-  const about = own ? `<p>${esc(skill.description)}</p>` : `<p>${esc(skill.does)}</p><p class="description">When the agent uses it: ${esc(skill.description)}</p>`;
+  const about = own ? `<p>${esc(skill.description)}</p>` : `<p>${esc(skill.does)}</p>${skill.description ? `<p class="description">When the agent uses it: ${esc(skill.description)}</p>` : ''}`;
   return `<div class="flow${own ? ' is-skills' : ''}${skill.chosen ? ' has-choice' : ''}"><div class="flow-map">${head}${notice}${steps}<div class="flow-groups">${groups}</div></div><article class="flow-reader" aria-labelledby="flow-title"><a class="flow-back" href="#${state.view}">${icon('arrow-left')} ${title}</a><h2 id="flow-title" tabindex="-1">${esc(skill.name)}</h2>${about}<div class="flow-prompt md-preview">${main.html}</div>${files}</article></div>`;
 }
 

@@ -69,6 +69,26 @@ def test_a_push_shows_up_when_the_page_asks_for_the_newest_version(client, repos
     assert "New text" in client.get("/api/skills/plain").json["files"][0]["html"]
 
 
+def test_a_newly_pushed_rule_file_shows_up_on_my_workflow(client, repos):
+    login(client)
+    assert client.get("/api/workflow").json["groups"] == []
+    push(repos[0], {"rules/agent rules.md": "# How agents behave\n\n<b>Ask</b> first.", "research/compare-notes.md": "# Unrelated", "rules/data.json": "{}", "rules/old/draft.md": "# Draft"})
+    assert client.get("/api/workflow?fetch").json["groups"] == [
+        {"title": "Shared rules, copied into each project", "skills": [{"skill": "agent rules.md", "does": "How agents behave"}]},
+    ]
+    file = client.get("/api/skills/agent%20rules.md").json["files"][0]
+    assert file["name"] == "agent rules.md" and "&lt;b&gt;Ask&lt;/b&gt; first." in file["html"]
+    for name in ("compare-notes.md", "data.json", "draft.md", "secret.md", "SKILL.md", "workflow.json"):
+        assert client.get("/api/skills/" + name).status_code == 404
+
+
+def test_rules_of_other_repositories_are_not_shown(client, repos):
+    push(repos[1], {"rules/other.md": "# Other"})
+    login(client)
+    assert client.get("/api/workflow").json["groups"] == []
+    assert client.get("/api/skills/other.md").status_code == 404
+
+
 def test_the_last_copy_stays_when_github_is_down(client, repos):
     login(client)
     client.get("/api/skills")

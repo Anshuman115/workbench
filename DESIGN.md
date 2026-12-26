@@ -17,7 +17,7 @@ Neutral, no blue cast. Two independent tones: the page background and the sideba
 
 ## Structure
 
-- My workflow is a diagram of the steps above the chosen prompt. Below 860px of content width the diagram becomes a list, and a prompt opens on its own with a link back. It is read-only: the prompts are changed in Git.
+- My workflow is a diagram of the steps above the chosen prompt. Below 860px of content width the diagram becomes a list, and a prompt opens on its own with a link back. It is read-only: the prompts are changed in Git. The shared rules are their own group below the diagram and open in the same reader.
 - Skills is a grouped list. A chosen skill opens on its own in the same reader, with a link back.
 - Views with distinct shapes rather than one generic card: Inspirations is a screenshot grid, My workflow is a diagram, Resources is a list of links.
 - Sidebar groups: Inspirations, My workflow, Skills, then KEEP (Resources, Prompts, Notes, Tools), then MORE (Inbox, Projects, Archive), with Settings in the footer cluster.
