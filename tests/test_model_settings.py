@@ -26,7 +26,7 @@ def test_a_tested_model_is_saved_without_ever_showing_its_key(owner, provider): 
     handler, seen, model = provider
     client, _ = owner
     assert client.get("/api/model").json == {"configured": False} and client.get("/api/meta").json["ai"] is False
-    handler.answer = "Orange."
+    handler.answer = "7431."
     saved = save(owner, model)
     assert saved.status_code == 200 and saved.json["reads_images"] is True
     assert seen[0][0] == "/v1/chat/completions" and seen[0][1] == "Bearer key"
@@ -35,7 +35,7 @@ def test_a_tested_model_is_saved_without_ever_showing_its_key(owner, provider): 
     assert client.get("/api/meta").json["ai"] is True
 
 
-@pytest.mark.parametrize("text_only, answer", [(True, "Orange"), (False, "I cannot see a picture.")])
+@pytest.mark.parametrize("text_only, answer", [(True, "7431"), (False, "I cannot see a picture.")])
 def test_a_model_that_only_reads_text_is_accepted(owner, provider, text_only, answer):  # noqa: F811
     handler, _, model = provider
     handler.text_only, handler.answer = text_only, answer
@@ -46,7 +46,7 @@ def test_a_model_that_only_reads_text_is_accepted(owner, provider, text_only, an
 @pytest.mark.parametrize("status, reason", [(401, "API key"), (404, "address or model"), (429, "limit"), (500, "error 500"), (302, "error 302")])
 def test_a_model_that_does_not_work_is_refused_and_changes_nothing(owner, provider, status, reason):  # noqa: F811
     handler, _, model = provider
-    handler.answer = "Orange"
+    handler.answer = "7431"
     assert save(owner, model).status_code == 200
     handler.status = status
     refused = save(owner, model, name="other-model")
@@ -56,7 +56,7 @@ def test_a_model_that_does_not_work_is_refused_and_changes_nothing(owner, provid
 
 def test_the_saved_key_is_kept_but_never_sent_to_a_new_address(owner, provider):  # noqa: F811
     handler, seen, model = provider
-    handler.answer = "Orange"
+    handler.answer = "7431"
     save(owner, model)
     assert save(owner, model, key="", name="better-model").status_code == 200
     assert seen[-1][1] == "Bearer key"
