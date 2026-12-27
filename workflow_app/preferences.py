@@ -4,45 +4,43 @@ from flask import abort, jsonify
 from .security import json_body
 from .storage import get_db
 
-CANVAS = ("ink", "charcoal", "graphite", "slate")
-SIDEBAR = ("void", "dim", "charcoal", "graphite")
-DEFAULT = {"canvas": "ink", "sidebar": "dim"}
+# style.css has one rule for each of these values.
+OPTIONS = {
+    "mode": ("system", "light", "dark", "black"),
+    "hue": tuple(range(0, 360, 30)),
+    "tint": ("none", "soft", "medium", "strong"),
+}
+DEFAULT = {"mode": "dark", "hue": 270, "tint": "soft"}
+
+
+def valid(name, value):
+    return type(value) is type(DEFAULT[name]) and value in OPTIONS[name]
 
 
 def read(db=None):
     db = db or get_db()
     row = db.execute("SELECT value FROM settings WHERE key='appearance'").fetchone()
-    data = dict(DEFAULT)
-    if row is None:
-        return data
     try:
-        stored = json.loads(row[0])
+        stored = json.loads(row[0]) if row else {}
     except ValueError:
-        return data
-    if isinstance(stored, dict):
-        if stored.get("canvas") in CANVAS:
-            data["canvas"] = stored["canvas"]
-        if stored.get("sidebar") in SIDEBAR:
-            data["sidebar"] = stored["sidebar"]
-    return data
+        stored = {}
+    if not isinstance(stored, dict):
+        stored = {}
+    return {name: stored[name] if valid(name, stored.get(name)) else default for name, default in DEFAULT.items()}
 
 
 def register(app):
     @app.get("/api/preferences")
     def read_preferences():
-        return jsonify(appearance=read(), options={"canvas": list(CANVAS), "sidebar": list(SIDEBAR)})
+        return jsonify(appearance=read(), options=OPTIONS)
 
     @app.put("/api/preferences")
     def save_preferences():
         body = json_body()
-        if set(body) - {"canvas", "sidebar"}:
-            abort(400, description="Unrecognised preference fields")
-        current = read()
-        if body.get("canvas") is not None and body["canvas"] not in CANVAS:
-            abort(400, description="Choose a known page background")
-        if body.get("sidebar") is not None and body["sidebar"] not in SIDEBAR:
-            abort(400, description="Choose a known sidebar tone")
-        data = {"canvas": body.get("canvas", current["canvas"]), "sidebar": body.get("sidebar", current["sidebar"])}
+        for name, value in body.items():
+            if name not in OPTIONS or not valid(name, value):
+                abort(400, description="Choose one of the listed appearance options")
+        data = {**read(), **body}
         db = get_db()
         with db:
             db.execute("INSERT INTO settings(key, value) VALUES ('appearance', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (json.dumps(data),))

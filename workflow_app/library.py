@@ -100,7 +100,12 @@ def entry_record(row, include_content=True):
     data["enrichment_state"] = job["state"] if job else "idle"
     data["enrichment_error"] = job["error"] if job else ""
     if not include_content:
-        data.pop("content", None)
+        content = data.pop("content", None) or ""
+        if data["kind"] in ("prompt", "note"):
+            data["excerpt"] = content[:600]
+        if data["image_id"]:
+            size = get_db().execute("SELECT width, height FROM assets WHERE id=?", (data["image_id"],)).fetchone()
+            data["image_size"] = list(size) if size else None
     return data
 
 
@@ -221,8 +226,13 @@ def register(app):
             score_args = [fuzzy_query]
         elif request.args.get("q"):
             q = request.args["q"][:500].replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-            clauses.append("(e.title || ' ' || e.summary || ' ' || e.content || ' ' || e.url || ' ' || e.tags) LIKE ? ESCAPE '\\'")
+            match = "(e.title || ' ' || e.summary || ' ' || e.content || ' ' || e.url || ' ' || e.tags) LIKE ? ESCAPE '\\'"
             args.append("%" + q + "%")
+            if not request.args.get("kind"):
+                # A search across everything keeps the spelling tolerance links have in their own view.
+                match = "(" + match + " OR (e.kind='resource' AND resource_score(?, e.title, e.content || ' ' || e.summary)>0))"
+                args.append(request.args["q"].strip()[:200])
+            clauses.append(match)
         if request.args.get("tag"):
             clauses.append("EXISTS (SELECT 1 FROM json_each(e.tags) WHERE value=?)")
             args.append(request.args["tag"])

@@ -25,9 +25,9 @@ async function resourceUiContract() {
   check('Double-space opens a type-locked Add link popup',document.querySelector('#entry-dialog').open && document.querySelector('#entry-form').dataset.kind==='resource' && document.querySelector('#entry-dialog-title').textContent==='Add link');
   document.querySelectorAll('dialog[open]').forEach(n=>n.close());
   const keyboardCases = [
-    ['input',()=>{document.querySelector('#search').focus();}],
+    ['input',()=>{openSearch();}],
     ['textarea',()=>{prepareEntryForm(null,'note');document.querySelector('#entry-fields textarea').focus();}],
-    ['button',()=>{document.querySelector('#quick-capture').focus();}],
+    ['button',()=>{[...document.querySelectorAll('#add,#quick-capture')].find(n=>n.getClientRects().length).focus();}],
     ['contenteditable',()=>{const n=document.createElement('div');n.contentEditable='true';n.dataset.resourceKeyboardTest='1';document.body.append(n);n.focus();}]
   ];
   for (const [name,focus] of keyboardCases) {
@@ -38,6 +38,7 @@ async function resourceUiContract() {
     for(let i=0;i<2;i++) document.dispatchEvent(new KeyboardEvent('keydown',{key:' ',code:'Space',bubbles:true,cancelable:true}));
     check('Double-space does not interrupt '+name,document.querySelectorAll('dialog[open]').length===before && !document.querySelector('#entry-dialog').open || name==='textarea' && document.querySelector('#entry-form').dataset.kind==='note');
     document.querySelector('[data-resource-keyboard-test]')?.remove();
+    if(name==='input') await closeSearch();
   }
   document.querySelectorAll('dialog[open]').forEach(n=>n.close());document.querySelector('#main').focus();
   document.dispatchEvent(new KeyboardEvent('keydown',{key:'x',bubbles:true}));
@@ -50,7 +51,7 @@ async function resourceUiContract() {
   const pagingProject='Paging QA '+stamp;
   await api('/api/import',{method:'POST',body:JSON.stringify({format:'anshuman-workflows',version:1,entries:Array.from({length:251},(_,i)=>({kind:'resource',url:'https://example.com/paging/'+i,title:'Paging reference '+i,content:'A manually described browser test fixture.',project:pagingProject})),collections:[]})});
   state.filters.project=pagingProject;await loadEntries();render();
-  check('More than one page exposes a load-more action',state.total===251 && Boolean(document.querySelector('[data-action="more-resources"]')));
+  check('More than one page exposes a load-more action',state.total===251 && Boolean(document.querySelector('[data-action="load-more"]')));
   await loadEntries(true);render();
   check('All resource links remain accessible beyond the first page',state.entries.length===251 && document.querySelectorAll('[data-resource-id]').length===251);
   resetFilters();await showView('resources');

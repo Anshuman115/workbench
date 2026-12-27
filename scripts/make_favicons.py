@@ -8,8 +8,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-TILE = (26, 26, 26, 255)
-STROKE = (242, 242, 242, 255)
+TILE = (30, 31, 37, 255)
+BARS = ((255, 143, 112, 255), (116, 181, 255, 255), (98, 211, 157, 255))
 SIZES = (16, 32, 48, 64, 128)
 INSTALL_SIZES = (192, 512)
 EXTENSION_SIZES = (16, 32, 48, 128)
@@ -26,10 +26,10 @@ def draw(size):
     left = int(canvas * 0.25)
     widths = (0.50, 0.33, 0.17)
     tops = (0.33, 0.5, 0.67)
-    for width, top in zip(widths, tops):
+    for width, top, colour in zip(widths, tops, BARS):
         x0, x1 = left, left + int(canvas * width)
         y = int(canvas * top)
-        draw_ctx.rounded_rectangle([x0, y - stroke // 2, x1, y + stroke // 2], radius=stroke // 2, fill=STROKE)
+        draw_ctx.rounded_rectangle([x0, y - stroke // 2, x1, y + stroke // 2], radius=stroke // 2, fill=colour)
     return image.resize((size, size), Image.Resampling.LANCZOS)
 
 
@@ -55,11 +55,11 @@ def main():
         draw(size).save(icons / f"{size}.png", optimize=True)
     svg = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">'
-        '<rect width="32" height="32" rx="7" fill="#1c1c1c"/>'
-        '<g stroke="#f5f5f5" stroke-linecap="round" stroke-width="3.4">'
-        '<path d="M8 10.5h16"/>'
-        '<path d="M8 16h10.5"/>'
-        '<path d="M8 21.5h5.5"/>'
+        '<rect width="32" height="32" rx="8" fill="#1e1f25"/>'
+        '<g stroke-linecap="round" stroke-width="3.4">'
+        '<path stroke="#ff8f70" d="M8 10.5h16"/>'
+        '<path stroke="#74b5ff" d="M8 16h10.5"/>'
+        '<path stroke="#62d39d" d="M8 21.5h5.5"/>'
         "</g></svg>"
     )
     (static / "favicon.svg").write_text(svg + "\n")

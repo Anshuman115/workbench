@@ -2,18 +2,31 @@
 <html lang="en">
 <head><meta charset="utf-8"><title>Save to Workbench</title><link rel="stylesheet" href="style.css"><script type="module" src="popup.js"></script></head>
 <body class="popup">
-<main>
-  <p id="status" class="status" role="status">Saving…</p>
+<svg class="sprite" aria-hidden="true">
+<symbol id="i-image" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/> <circle cx="9" cy="9" r="2"/> <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></symbol>
+<symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+<symbol id="i-message-square" viewBox="0 0 24 24"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/></symbol>
+<symbol id="i-file-text" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/> <path d="M14 2v4a2 2 0 0 0 2 2h4"/> <path d="M10 9H8"/> <path d="M16 13H8"/> <path d="M16 17H8"/></symbol>
+<symbol id="i-inbox" viewBox="0 0 24 24"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/> <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/> <path d="m6 6 12 12"/></symbol>
+</svg>
+<main id="popup" class="is-busy">
+  <p class="status"><span class="mark" id="mark" aria-hidden="true"></span><span id="status" role="status">Saving…</span></p>
   <section id="item" hidden>
-    <h1 id="title"></h1>
-    <p id="description"></p>
-    <p id="labels" class="muted"></p>
+    <img id="thumb" alt="" hidden>
+    <div>
+      <h1 id="title"></h1>
+      <p id="labels" class="muted"></p>
+    </div>
+    <p id="description" class="muted"></p>
   </section>
   <div id="choices" class="choices" role="group" aria-label="Where it belongs" hidden></div>
   <div class="actions">
     <button id="open" class="primary" hidden>Open</button>
     <button id="change" hidden>Change</button>
-    <button id="again" class="quiet" hidden>Save again</button>
+    <button id="again" hidden>Save again</button>
     <button id="setup" class="primary" hidden>Connect Workbench</button>
   </div>
 </main>

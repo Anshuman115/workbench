@@ -52,7 +52,7 @@ async function save(tab, ai) {
 async function open(tab, { ai = true, again = false } = {}) {
   const { origin, key } = await settings();
   if (!origin || !key) return { setup: true };
-  if (!/^https?:/.test(tab.url || '')) return { error: 'Only web pages can be saved.' };
+  if (!/^https?:/.test(tab.url || '')) return { refused: 'Only web pages can be saved.' };
   if (saving.has(tab.id)) return saving.get(tab.id);
   const work = (async () => {
     try {
