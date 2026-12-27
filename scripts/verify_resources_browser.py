@@ -37,9 +37,11 @@ def main():
                 rows=page.evaluate('async()=>{'+source+';return await resourceUiContract();}')
             check=page.evaluate('''() => {
               const main=document.querySelector('#main');
-              const images=[...document.querySelectorAll('img.resource-logo')];
+              openSearch();
+              const searchWidth=document.querySelector('#search').getBoundingClientRect().width;
+              document.querySelector('.shell').classList.remove('searching');
               return [
-                {name:'Resource search is visible and clearly labelled',pass:document.querySelector('#search').getBoundingClientRect().width>80 && document.querySelector('#search').getAttribute('aria-label').includes('description')},
+                {name:'Resource search is visible and clearly labelled',pass:searchWidth>80 && document.querySelector('#search').getAttribute('aria-label').includes('description')},
                 {name:'Resource groups have accessible headings',pass:[...document.querySelectorAll('.resource-group')].every(n=>Boolean(n.querySelector('h2')))},
                 {name:'Every saved resource has a logo or useful fallback',pass:[...document.querySelectorAll('[data-resource-id]')].every(n=>Boolean(n.querySelector('.resource-logo')))},
                 {name:'Resource viewport does not overflow horizontally',pass:main.scrollWidth<=main.clientWidth+1 && document.documentElement.scrollWidth<=innerWidth+1},

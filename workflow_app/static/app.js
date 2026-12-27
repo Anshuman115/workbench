@@ -5,18 +5,27 @@ const $$ = (selector) => [...document.querySelectorAll(selector)];
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const icon = (name, cls = 'icon') => `<svg class="${cls}" aria-hidden="true"><use href="#i-${name}"></use></svg>`;
 
-const KIND_VIEWS = { resources: 'resource', tools: 'tool', prompts: 'prompt', notes: 'note' };
-const VIEWS = ['inspirations', 'workflow', 'skills', 'resources', 'tools', 'prompts', 'notes', 'inbox', 'projects', 'archive'];
+const KIND_VIEWS = { inspirations: 'inspiration', resources: 'resource', tools: 'tool', prompts: 'prompt', notes: 'note' };
+const VIEWS = { everything: 'Everything', inbox: 'Inbox', inspirations: 'Inspirations', tools: 'Tools', resources: 'Resources', prompts: 'Prompts', notes: 'Notes', projects: 'Projects', workflow: 'My workflow', skills: 'Skills', archive: 'Archive' };
+const KIND_LABEL = { resource: 'Resource', tool: 'Tool', prompt: 'Prompt', note: 'Note', inspiration: 'Inspiration' };
+const KIND_ICON = { resource: 'link', tool: 'wrench', prompt: 'message-square', note: 'file-text', inspiration: 'image' };
+const EDITABLE_KINDS = Object.keys(KIND_LABEL);
+const kindView = (kind) => Object.keys(KIND_VIEWS).find((view) => KIND_VIEWS[view] === kind);
 
 function viewFromHash() {
   const value = location.hash.slice(1).split('/')[0];
-  return VIEWS.includes(value) ? value : 'inspirations';
+  return Object.hasOwn(VIEWS, value) ? value : 'everything';
 }
 
 /* A link such as #tools/<id> opens that item. My workflow and Skills use the second part themselves. */
 async function openItemFromHash() {
   const [view, id] = location.hash.slice(1).split('/');
-  if (!id || showsSkills() || !VIEWS.includes(view)) return;
+  if (view === 'settings') {
+    history.replaceState(null, '', '#' + state.view);
+    openSettings(id);
+    return;
+  }
+  if (!id || showsSkills() || !Object.hasOwn(VIEWS, view)) return;
   history.replaceState(null, '', '#' + view);
   try {
     const entry = await api('/api/entries/' + encodeURIComponent(id));
@@ -33,7 +42,7 @@ async function saveShared() {
   state.view = 'inbox';
   try {
     await api('/api/capture', { method: 'POST', body: JSON.stringify(shared) });
-    toast('Saved to Inbox.');
+    toast('Saved to Inbox');
   } catch (error) {
     const words = [shared.url, shared.text, shared.title].filter(Boolean).join('\n');
     state.captureDrafts.note = { content: words };
@@ -42,11 +51,9 @@ async function saveShared() {
     $('#capture-error').hidden = false;
   }
 }
-const EDITABLE_KINDS = ['resource', 'tool', 'prompt', 'note', 'inspiration'];
-const KIND_LABEL = { inspiration: 'Inspiration', resource: 'Resource', tool: 'Tool', prompt: 'Prompt', note: 'Note' };
 
 const state = {
-  view: 'inspirations',
+  view: 'everything',
   csrf: '',
   meta: { kinds: {}, statuses: {}, stats: {}, counts: {}, tags: [], folders: [], projects: [] },
   entries: [],
@@ -61,35 +68,50 @@ const state = {
   openProject: '',
   flow: null,
   skill: null,
-  appearance: { canvas: 'ink', sidebar: 'dim' },
+  appearance: { ...document.documentElement.dataset, hue: Number(document.documentElement.dataset.hue) },
 };
 
 /* ---------- utilities ---------- */
 
-function toast(message) {
+/* The toast is a popover, so it also shows above an open dialog. */
+function toast(message, action) {
   const node = $('#toast');
-  node.textContent = message;
-  node.hidden = false;
+  node.replaceChildren(message);
+  if (action) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = action.label;
+    button.addEventListener('click', () => { node.hidePopover(); action.run(); });
+    node.append(button);
+  }
+  node.hidePopover();
+  node.showPopover();
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => { node.hidden = true; }, 4200);
+  toast.timer = setTimeout(() => node.hidePopover(), action ? 7000 : 4200);
 }
 
-function status(text, mode) {
-  const node = $('#connection-status');
-  node.textContent = text;
-  node.className = 'connection-status' + (mode ? ' ' + mode : '');
+/* Read out by screen readers. Everyone else sees the page itself change. */
+function status(text) {
+  $('#connection-status').textContent = text;
 }
 
 function applyAppearance(appearance) {
   state.appearance = appearance;
-  document.documentElement.dataset.canvas = appearance.canvas;
-  document.documentElement.dataset.sidebar = appearance.sidebar;
-  for (const button of $$('.swatch')) {
-    const active = button.dataset.canvas ? button.dataset.canvas === appearance.canvas : button.dataset.sidebar === appearance.sidebar;
-    button.classList.toggle('is-active', active);
-    button.setAttribute('aria-checked', String(active));
+  Object.assign(document.documentElement.dataset, appearance);
+  for (const name of ['mode', 'hue', 'tint']) {
+    for (const button of $$(`#settings-dialog [data-${name}]`)) {
+      const active = button.dataset[name] === String(appearance[name]);
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    }
   }
+  paintBrowserBar();
 }
+
+function paintBrowserBar() {
+  $('meta[name="theme-color"]').content = getComputedStyle(document.body).backgroundColor;
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paintBrowserBar);
 
 async function saveAppearance(patch) {
   const previous = { ...state.appearance };
@@ -128,10 +150,8 @@ function dateLabel(value) {
   return parsed.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-function activeKinds() {
-  if (state.view === 'inspirations') return ['inspiration'];
-  if (KIND_VIEWS[state.view]) return [KIND_VIEWS[state.view]];
-  return null;
+function hostOf(url) {
+  try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; }
 }
 
 /* ---------- data ---------- */
@@ -140,19 +160,19 @@ async function loadMeta() {
   const data = await api('/api/meta');
   state.meta = data;
   syncProjectSelects();
-  const counts = { ...data.counts };
+  const counts = { ...data.counts, ...data.stats };
   for (const node of $$('[data-count]')) {
-    const key = node.dataset.count;
-    const value = key === 'inbox' || key === 'archived' ? (data.stats[key] || 0) : (counts[key] || 0);
+    const value = counts[node.dataset.count] || 0;
     node.textContent = value;
-    node.classList.toggle('is-zero', value === 0);
+    node.hidden = value === 0;
   }
 }
 
 let entriesRequest = 0;
 async function loadEntries(loadMore = false) {
   const request = ++entriesRequest;
-  if (showsSkills()) {
+  const searching = Boolean(state.filters.q);
+  if (showsSkills() && !searching) {
     const flow = await api(skillsPath());
     const steps = [...(flow.steps || []), ...flow.groups.flatMap((group) => group.skills)];
     if (!steps.length) {
@@ -167,25 +187,27 @@ async function loadEntries(loadMore = false) {
     state.skill = skill;
     return;
   }
-  if (state.view === 'projects') {
-    if (state.openProject) await loadProject(state.openProject);
-    else state.entries = [];
+  if (state.view === 'projects' && !state.openProject && !searching) {
+    state.entries = [];
+    state.hasMore = false;
     return;
   }
-  const resourceView = state.view === 'resources';
-  const desired = resourceView ? Math.max(250, state.entries.length + (loadMore ? 250 : 0)) : 250;
+  const desired = Math.max(250, state.entries.length + (loadMore ? 250 : 0));
   const params = new URLSearchParams({ limit: '250' });
-  const kinds = activeKinds();
-  if (kinds) params.set('kind', kinds[0]);
-  if (state.view === 'inbox') params.set('status', 'inbox');
   if (state.view === 'archive') params.set('archived', '1');
-  if (state.filters.q) params.set('q', state.filters.q);
+  // A search looks through everything, whichever view it starts from.
+  if (searching) params.set('q', state.filters.q);
+  else {
+    if (KIND_VIEWS[state.view]) params.set('kind', KIND_VIEWS[state.view]);
+    if (state.view === 'inbox') params.set('status', 'inbox');
+    if (state.openProject) params.set('project', state.openProject);
+  }
   if (state.filters.tag) params.set('tag', state.filters.tag);
   if (state.filters.project) params.set('project', state.filters.project);
   const data = await api('/api/entries?' + params.toString());
   const rows = [...data.entries];
   let hasMore = data.has_more;
-  while (resourceView && hasMore && rows.length < desired) {
+  while (hasMore && rows.length < desired) {
     params.set('offset', rows.length);
     const next = await api('/api/entries?' + params.toString());
     if (!next.entries.length) break;
@@ -203,144 +225,246 @@ async function refresh() {
   try {
     await Promise.all([loadMeta(), loadEntries()]);
     render();
-    $('#main').removeAttribute('aria-busy');
     status('Ready');
   } catch (error) {
-    status('Failed', 'failed');
-    toast(error.message);
+    showFailure(error);
   }
+}
+
+function showFailure(error) {
+  const message = error instanceof TypeError ? 'Workbench could not be reached. Check your connection.' : error.message;
+  status(message);
+  if ($('#main').hasAttribute('aria-busy')) $('#page').innerHTML = `<div class="empty"><h1>This did not load</h1><p>${esc(message)}</p><div class="button-row"><button class="primary" data-action="reload">Try again</button></div></div>`;
+  else toast(message, { label: 'Try again', run: refresh });
 }
 
 /* ---------- shell ---------- */
 
 function render() {
-  const labels = { inspirations: 'Inspirations', workflow: 'My workflow', skills: 'Skills', resources: 'Resources', prompts: 'Prompts', notes: 'Notes', tools: 'Tools', inbox: 'Inbox', projects: 'Projects', archive: 'Archive' };
-  $('#crumb').textContent = labels[state.view];
-  document.title = labels[state.view] + ' · Workbench';
-  for (const button of $$('[data-view]')) button.classList.toggle('active', button.dataset.view === state.view);
-  $('#search-box').hidden = showsSkills();
-  $('#search').value = state.filters.q;
-  const searchLabel = state.view === 'resources' ? 'Search titles and descriptions' : 'Search this view';
-  $('#search').placeholder = searchLabel + '…';
-  $('#search').setAttribute('aria-label', searchLabel);
-  const renderers = { inspirations: renderInspirations, workflow: renderFlow, skills: renderFlow, projects: renderProjects, resources: renderResources };
-  $('#page').innerHTML = (renderers[state.view] || renderList)();
-  afterRender();
+  const { view } = state;
+  const kind = KIND_VIEWS[view];
+  const library = view === 'everything' || Boolean(kind);
+  const searching = $('.shell').classList.contains('searching');
+  document.title = VIEWS[view] + ' · Workbench';
+  for (const button of $$('[data-view]')) setCurrent(button, button.dataset.tab === 'library' ? library && !searching : button.dataset.view === view && !(searching && button.closest('.tab-bar')));
+  setCurrent($('[data-tab="search"]'), searching);
+  setCurrent($('[data-tab="more"]'), !library && view !== 'inbox' && !searching);
+  $('#kind-tabs').hidden = !library;
+  const add = $('#add');
+  add.dataset.action = kind === 'inspiration' ? 'upload' : kind ? 'new-entry' : 'capture';
+  add.dataset.kind = kind || '';
+  add.querySelector('span').textContent = kind ? 'Add ' + (ADD_LABEL[kind] || KIND_LABEL[kind].toLowerCase()) : 'Add';
+  // Never overwrite what is being typed.
+  if (document.activeElement !== $('#search')) $('#search').value = state.filters.q;
+  const renderers = { inbox: renderInbox, workflow: renderFlow, skills: renderFlow, projects: renderProjects, resources: renderResources };
+  $('#page').innerHTML = (state.filters.q ? renderSearch : renderers[view] || renderLibrary)();
+  $('#main').removeAttribute('aria-busy');
+  if (showsSkills()) wireFlowLinks();
 }
 
-function header(title, description, actions) {
-  return `<div class="page-header"><div><h1>${esc(title)}</h1><p>${esc(description)}</p></div><div class="actions">${actions || ''}</div></div>`;
+const ADD_LABEL = { inspiration: 'screenshots', resource: 'link' };
+
+function setCurrent(button, current) {
+  button.classList.toggle('active', current);
+  if (current) button.setAttribute('aria-current', 'page');
+  else button.removeAttribute('aria-current');
 }
 
-function tagChips() {
-  const counts = new Map();
-  for (const entry of state.entries) for (const tag of entry.tags) counts.set(tag, (counts.get(tag) || 0) + 1);
-  const tags = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 10).map(([tag]) => tag);
-  if (tags.length < 2) return '';
-  const chips = tags.map((tag) => `<button class="tag ${state.filters.tag === tag ? 'active' : ''}" data-tag="${esc(tag)}" aria-pressed="${state.filters.tag === tag}">${esc(tag)}</button>`).join('');
-  return `<div class="tags">${chips}</div>`;
+function header(title, { count, text, actions = '', back = '' } = {}) {
+  return `<div class="page-header"><div>${back}<h1>${esc(title)}${count ? `<small>${count}</small>` : ''}</h1>${text ? `<p>${esc(text)}</p>` : ''}</div>${actions ? `<div class="actions">${actions}</div>` : ''}</div>`;
+}
+
+function emptyState(glyph, title, text, actions = '', kind = '') {
+  return `<div class="empty" data-kind="${kind}">${icon(glyph)}<h2>${esc(title)}</h2><p>${esc(text)}</p>${actions ? `<div class="button-row">${actions}</div>` : ''}</div>`;
 }
 
 function skeleton() {
-  return '<div class="skeleton" aria-hidden="true"><span></span><span></span><span></span><span></span></div>';
+  return '<div class="skeleton" aria-hidden="true">' + '<span></span>'.repeat(6) + '</div>';
 }
 
-function countLine(text) {
-  return `<small class="result-count">${esc(text)}</small>`;
+function filters() {
+  const { project, tag } = state.filters;
+  const counts = new Map();
+  for (const entry of state.entries) for (const name of entry.tags) counts.set(name, (counts.get(name) || 0) + 1);
+  if (tag) counts.set(tag, Infinity);
+  const tags = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 8).map(([name]) => name);
+  const projects = state.meta.projects.length && !state.openProject
+    ? `<select id="project-filter" aria-label="Filter by project"><option value="">All projects</option>${state.meta.projects.map((name) => `<option value="${esc(name)}" ${name === project ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select>` : '';
+  if (!projects && !tags.length) return '';
+  return `<div class="filters">${projects}${tags.map((name) => `<button type="button" class="tag ${name === tag ? 'active' : ''}" data-tag="${name === tag ? '' : esc(name)}" aria-pressed="${name === tag}">${esc(name)}${name === tag ? icon('x') : ''}</button>`).join('')}</div>`;
 }
 
-/* ---------- inspirations ---------- */
+const noMatches = () => emptyState('search', 'Nothing matches', 'Try another word, project or tag.', '<button class="secondary" data-action="clear-filters">Clear filters</button>');
+const loadMore = () => state.hasMore ? '<div class="load-more"><button type="button" class="secondary" data-action="load-more">Load more</button></div>' : '';
 
-function shotCard(entry) {
-  const path = entry.project || 'No project';
-  const tags = entry.tags.length ? `<p class="shot-tags">${entry.tags.map((tag) => esc(tag)).join(', ')}</p>` : '';
-  return `<article class="shot-card"><button class="shot-open" data-viewer="${esc(entry.id)}" aria-label="Open ${esc(entry.title)}"><img src="${esc(entry.image_url)}" alt="${esc(entry.title)}" loading="lazy"><div class="shot-meta"><div class="shot-title">${esc(entry.title)}</div><p class="shot-path">${esc(path)}</p>${tags}</div></button></article>`;
+/* ---------- cards ---------- */
+
+const kindTag = (kind) => `<span class="kind" data-kind="${kind}">${icon(KIND_ICON[kind])}${KIND_LABEL[kind]}</span>`;
+const isPending = (entry) => state.meta.ai && ['pending', 'working'].includes(entry.enrichment_state);
+const singleKind = () => state.filters.q ? '' : KIND_VIEWS[state.view];
+
+function siteLogo(entry, cls) {
+  const letter = (entry.title || hostOf(entry.url) || 'L').slice(0, 1).toUpperCase();
+  if (entry.logo_url) return `<img class="${cls}" src="${esc(entry.logo_url)}" alt="" width="32" height="32" loading="lazy" data-fallback="${esc(letter)}">`;
+  return `<span class="${cls}" aria-hidden="true">${entry.url ? esc(letter) : icon(KIND_ICON[entry.kind])}</span>`;
 }
 
-function renderInspirations() {
-  const options = '<option value="">All projects</option>' + state.meta.projects.map(name => `<option value="${esc(name)}" ${name === state.filters.project ? 'selected' : ''}>${esc(name)}</option>`).join('');
-  const filtered = state.filters.project || state.filters.tag || state.filters.q;
-  const hint = 'Screenshots, saved as you find them.';
-  const head = header('Inspirations', hint, state.entries.length || filtered ? `<button class="primary" data-action="upload">${icon('plus')} Add screenshots</button>` : '');
-  const toolbar = state.meta.projects.length ? `<div class="toolbar"><select id="project-filter" aria-label="Filter by project">${options}</select>${filtered ? '<button class="text-button" data-action="clear-filters">Clear filters</button>' : ''}</div>` : '';
-  if (!state.entries.length) {
-    return head + toolbar + (filtered
-      ? `<div class="empty"><h2>No matching screenshots.</h2><p>Choose another project or clear your search.</p><button class="secondary" data-action="clear-filters">Clear filters</button></div>`
-      : `<div class="empty"><h2>Start with a screenshot.</h2><p>Drop a file or paste an image. Mac screenshots are welcome.</p><button class="primary" data-action="upload">${icon('plus')} Add screenshots</button></div>`);
+/* The start of an item's text. A note's Markdown marks and a repeated title would only be noise here. */
+function excerpt(entry) {
+  const text = entry.description || entry.excerpt || entry.summary || '';
+  if (entry.kind !== 'note') return text.trim() === entry.title ? '' : text.slice(0, 420);
+  const lines = text.split('\n').map((line) => line.replace(/^\s*(#{1,6}|>|[-*+]|\d+\.)\s+/, '').replace(/(\*\*|\*|`)(\S[^*`]*?)\1/g, '$2').trim()).filter(Boolean);
+  if (lines[0] === entry.title) lines.shift();
+  return lines.join('\n').slice(0, 420);
+}
+
+function card(entry) {
+  const id = esc(entry.id);
+  const title = `<strong>${esc(entry.title)}</strong>`;
+  const isLink = ['resource', 'tool'].includes(entry.kind) && entry.url;
+  const isShot = entry.kind === 'inspiration' && entry.image_url;
+  const logo = isLink && !entry.image_url ? siteLogo(entry, 'site-logo') : '';
+  const open = isLink
+    ? `<a class="card-open" href="${esc(entry.url)}" target="_blank" rel="noopener noreferrer">${logo}${title}</a>`
+    : `<button type="button" class="card-open" ${isShot ? 'data-viewer' : 'data-edit'}="${id}">${title}</button>`;
+  const [width, height] = entry.image_size || [4, 3];
+  const image = entry.image_url ? `<img class="card-image" src="${esc(entry.image_url)}" width="${width}" height="${height}" alt="" loading="lazy">` : '';
+  const text = isShot ? '' : excerpt(entry);
+  const meta = isPending(entry) ? 'Reading the page…' : [hostOf(entry.url), entry.project].filter(Boolean).join(' · ');
+  const button = (attributes, glyph, label) => `<button type="button" class="icon-button" ${attributes} aria-label="${label} ${esc(entry.title)}" title="${label}">${icon(glyph)}</button>`;
+  const actions = (entry.archived ? button(`data-action="restore" data-entry-id="${id}"`, 'undo', 'Restore') : '')
+    + (entry.kind === 'prompt' ? button(`data-action="copy-prompt" data-entry-id="${id}"`, 'copy', 'Copy') : '')
+    + (isLink || isShot ? button(`data-edit="${id}"`, 'pencil', 'Edit') : '');
+  return `<article class="card" data-kind="${entry.kind}">${image}<div class="card-body">${singleKind() ? '' : kindTag(entry.kind)}${open}${text ? `<p class="card-text">${esc(text)}</p>` : ''}${meta ? `<p class="card-meta">${esc(meta)}</p>` : ''}</div>${actions ? `<div class="card-actions">${actions}</div>` : ''}</article>`;
+}
+
+function cardColumns() {
+  const width = $('#page').clientWidth;
+  if (width < 600) return singleKind() === 'inspiration' ? 2 : 1;
+  return Math.max(2, Math.floor(width / 320));
+}
+
+/* Each card goes under the shortest column, so the newest items stay at the top. */
+function cards(entries) {
+  const columns = Array.from({ length: cardColumns() }, () => ({ height: 0, html: '' }));
+  const width = $('#page').clientWidth / columns.length;
+  for (const entry of entries) {
+    const shortest = columns.reduce((a, b) => (b.height < a.height ? b : a));
+    const [w, h] = entry.image_size || [1, 0];
+    const lines = entry.kind === 'inspiration' ? 0 : Math.min(6, Math.ceil(excerpt(entry).length * 7.5 / width));
+    shortest.html += card(entry);
+    shortest.height += Math.min(440, width * h / w) + 90 + lines * 22;
   }
-  return head + toolbar + `<div class="filter-line">${tagChips()}${countLine(state.total + (state.total === 1 ? ' screenshot' : ' screenshots'))}</div><div class="gallery">${state.entries.map(shotCard).join('')}</div>`;
+  return `<div class="cards" data-columns="${columns.length}">${columns.map((column) => `<div>${column.html}</div>`).join('')}</div>`;
+}
+
+new ResizeObserver(() => {
+  const grid = $('.cards');
+  if (grid && Number(grid.dataset.columns) !== cardColumns()) render();
+}).observe($('#page'));
+
+/* ---------- library views ---------- */
+
+const addButton = (kind, label) => kind === 'inspiration' ? `<button class="primary" data-action="upload">${label}</button>` : `<button class="primary" data-action="new-entry" data-kind="${kind}">${label}</button>`;
+
+function emptyView() {
+  if (state.filters.project || state.filters.tag) return noMatches();
+  if (state.view === 'archive') return emptyState('archive', 'Nothing archived', 'Archived items wait here until you restore them.');
+  if (state.openProject) return emptyState('folder', 'Nothing in this project yet', 'Open any item and choose this project for it.');
+  const kind = KIND_VIEWS[state.view];
+  if (!kind) {
+    const setup = state.meta.ai ? '' : '<button class="secondary" data-action="settings" data-section="ai">Choose an AI model</button>';
+    return emptyState('grid', 'Your library starts here', 'Save a page from Chrome or your phone, or add something now. With an AI model, Workbench describes and sorts what you save.', `<button class="primary" data-action="capture">Add something</button><button class="secondary" data-action="settings" data-section="devices">Connect Chrome</button>${setup}`);
+  }
+  const text = {
+    inspiration: ['Keep designs you like', 'Drop or paste a screenshot, or save a page from Chrome.', 'Add screenshots'],
+    tool: ['Keep tools worth trying', 'A name is enough. Add a link and a note on what it is for.', 'Add tool'],
+    prompt: ['Keep prompts that worked', 'They stay word for word, one click from your clipboard.', 'Add prompt'],
+    note: ['Write something down', 'A thought does not need a title or a purpose.', 'Add note'],
+  }[kind];
+  return emptyState(KIND_ICON[kind], text[0], text[1], addButton(kind, text[2]), kind);
+}
+
+function renderLibrary() {
+  const importer = state.view === 'notes' ? `<button class="secondary" data-action="import-notes">${icon('upload')}Import</button>` : '';
+  const filtered = state.filters.project || state.filters.tag;
+  const head = header(VIEWS[state.view], { count: state.total, actions: importer }) + (state.entries.length || filtered ? filters() : '');
+  return head + (state.entries.length ? cards(state.entries) + loadMore() : emptyView());
+}
+
+function renderSearch() {
+  const head = header(state.view === 'archive' ? 'Search the archive' : 'Search', { count: state.total });
+  return head + (state.entries.length ? cards(state.entries) + loadMore() : emptyState('search', `Nothing for “${state.filters.q}”`, 'Try fewer or different words.'));
+}
+
+function linkStatus(entry) {
+  if (isPending(entry)) return '<span>Reading the page…</span>';
+  if (entry.enrichment_state !== 'failed') return '';
+  return `<span>${esc(entry.enrichment_error)}</span><button type="button" class="text-button" data-action="retry-link" data-entry-id="${esc(entry.id)}">Try again</button>`;
 }
 
 function resourceRow(entry) {
-  let host = '';
-  try { host = new URL(entry.url).hostname.replace(/^www\./, ''); } catch (_) { /* Legacy entries may lack a URL. */ }
-  const letter = (entry.title || host || 'L').slice(0, 1).toUpperCase();
-  const logo = entry.logo_url
-    ? `<img class="resource-logo" src="${esc(entry.logo_url)}" alt="" width="32" height="32" loading="lazy" data-fallback="${esc(letter)}">`
-    : `<span class="resource-logo resource-logo-fallback" aria-hidden="true">${esc(letter)}</span>`;
-  const description = entry.description || entry.summary || entry.content || '';
-  const progress = state.meta.ai && ['pending', 'working'].includes(entry.enrichment_state) ? '<span class="resource-status">Checking link…</span>' : '';
-  const kind = state.view === 'inbox' ? `<span>${esc(KIND_LABEL[entry.kind])}</span>` : '';
-  const tags = entry.tags.length ? `<span>${entry.tags.map(esc).join(', ')}</span>` : '';
-  const retry = entry.enrichment_state === 'failed' ? `<span>${esc(entry.enrichment_error)}</span><button type="button" class="text-button" data-action="retry-link" data-entry-id="${esc(entry.id)}">Retry analysis</button>` : '';
-  const title = entry.url ? `<a href="${esc(entry.url)}" target="_blank" rel="noopener noreferrer">${esc(entry.title)}</a>` : `<strong>${esc(entry.title)}</strong>`;
-  return `<article class="resource-row" data-resource-id="${esc(entry.id)}">${logo}<div class="resource-main"><div class="resource-title">${title}</div>${description ? `<p class="resource-description">${esc(description)}</p>` : ''}<div class="resource-meta">${kind}<span>${esc(host)}</span>${tags}${progress}${retry}</div></div><button type="button" class="resource-edit secondary" data-edit="${esc(entry.id)}" aria-label="Edit ${esc(entry.title)}">Edit</button></article>`;
+  const title = entry.url ? `<a href="${esc(entry.url)}" target="_blank" rel="noopener noreferrer">${esc(entry.title)}</a>` : esc(entry.title);
+  const description = entry.description || '';
+  return `<article class="row" data-kind="resource" data-resource-id="${esc(entry.id)}">${siteLogo(entry, 'resource-logo site-logo')}<div><div class="row-title">${title}</div>${description ? `<p class="resource-description">${esc(description)}</p>` : ''}<div class="resource-meta"><span>${esc(hostOf(entry.url))}</span>${linkStatus(entry)}</div></div><button type="button" class="icon-button" data-edit="${esc(entry.id)}" aria-label="Edit ${esc(entry.title)}" title="Edit">${icon('pencil')}</button></article>`;
 }
 
 function renderResources() {
-  const head = header('Resources', 'Saved links, grouped by project.', `<button class="primary" data-action="new-entry" data-kind="resource" title="Press Space twice outside text fields">${icon('plus')} Add link</button>`);
-  const options = '<option value="">All projects</option>' + state.meta.projects.map(name => `<option value="${esc(name)}" ${name === state.filters.project ? 'selected' : ''}>${esc(name)}</option>`).join('');
-  const toolbar = `<div class="toolbar resource-toolbar">${state.meta.projects.length ? `<select id="project-filter" aria-label="Filter resources by project">${options}</select>` : ''}<span class="result-count" role="status">${state.total} ${state.total === 1 ? 'link' : 'links'}</span>${state.filters.q || state.filters.project ? '<button class="text-button" data-action="clear-filters">Clear filters</button>' : ''}</div>`;
-  if (!state.entries.length) {
-    const filtered = state.filters.q || state.filters.project;
-    return head + toolbar + `<div class="empty"><h2>${filtered ? 'No matching links.' : 'Save your first link.'}</h2><p>${filtered ? 'Try another word or project. Search tolerates small spelling mistakes.' : 'Add a link. A missing title or description is filled in for you.'}</p></div>`;
-  }
-  const groups = new Map();
-  for (const entry of state.entries) {
-    const key = entry.project || '';
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(entry);
-  }
+  const filtered = state.filters.project || state.filters.tag;
+  const head = header('Resources', { count: state.total }) + (state.entries.length || filtered ? filters() : '');
+  if (!state.entries.length) return head + (filtered ? noMatches() : emptyState('link', 'Save your first link', 'Paste an address. The title and description are filled in for you.', addButton('resource', 'Add link'), 'resource'));
+  const groups = Map.groupBy(state.entries, (entry) => entry.project || '');
   const names = [...groups.keys()].sort((a, b) => a === '' ? 1 : b === '' ? -1 : a.localeCompare(b));
-  const more = state.hasMore ? '<button type="button" class="secondary" data-action="more-resources">Load more links</button>' : '';
-  return head + toolbar + names.map((name, index) => {
+  return head + names.map((name, index) => {
     const rows = groups.get(name);
-    return `<section class="resource-group" aria-labelledby="resource-group-${index}"><div class="resource-group-heading"><h2 id="resource-group-${index}">${esc(name || 'No project')}</h2><small>${rows.length} ${rows.length === 1 ? 'link' : 'links'}</small></div><div class="resource-links">${rows.map(resourceRow).join('')}</div></section>`;
-  }).join('') + more;
+    return `<section class="resource-group" aria-labelledby="resource-group-${index}"><div class="resource-group-heading"><h2 id="resource-group-${index}">${esc(name || 'No project')}</h2><small>${rows.length}</small></div><div class="resource-links">${rows.map(resourceRow).join('')}</div></section>`;
+  }).join('') + loadMore();
 }
 
-/* ---------- generic list ---------- */
+/* ---------- inbox ---------- */
 
-function entryRow(entry) {
-  if (entry.kind === 'resource' || (entry.kind === 'tool' && entry.url && state.view === 'inbox')) return resourceRow(entry);
-  const thumb = entry.image_url ? `<img class="entry-thumb" src="${esc(entry.image_url)}" alt="" loading="lazy">` : '';
-  const meta = entry.project;
-  const summary = entry.summary || (entry.description || '').slice(0, 240);
-  return `<button class="entry-row" data-edit="${esc(entry.id)}">${thumb}<span class="entry-kind">${esc(KIND_LABEL[entry.kind] || entry.kind)}</span><span class="entry-main"><strong>${esc(entry.title)}</strong>${summary ? `<p>${esc(summary)}</p>` : ''}${meta ? `<p>${esc(meta)}</p>` : ''}</span><span class="entry-date">${esc(dateLabel(entry.updated_at))}</span></button>`;
+/* An inspiration needs a screenshot and a resource needs a link. */
+const kindsFor = (entry) => EDITABLE_KINDS.filter((kind) => kind === entry.kind || (kind === 'inspiration' ? entry.image_id : kind === 'resource' ? entry.url : true));
+
+function inboxRow(entry) {
+  const id = esc(entry.id);
+  const picture = entry.image_url ? `<img class="row-thumb" src="${esc(entry.image_url)}" alt="" loading="lazy">` : siteLogo(entry, 'resource-logo site-logo');
+  const title = entry.url ? `<a href="${esc(entry.url)}" target="_blank" rel="noopener noreferrer">${esc(entry.title)}</a>` : esc(entry.title);
+  const text = excerpt(entry).slice(0, 220);
+  // The item already carries the model's best guess, so that one comes first.
+  const choices = [entry.kind, ...kindsFor(entry).filter((kind) => kind !== entry.kind)];
+  const sort = isPending(entry)
+    ? '<p class="sorting"><span class="spinner" aria-hidden="true"></span>Sorting…</p>'
+    : `<div class="sort" role="group" aria-label="Move ${esc(entry.title)} to">${choices.map((kind) => `<button type="button" class="kind-option" data-kind="${kind}" data-sort="${id}">${icon(KIND_ICON[kind])}${VIEWS[kindView(kind)]}</button>`).join('')}</div>`;
+  return `<article class="row" data-kind="${entry.kind}">${picture}<div><div class="row-title">${title}</div>${text ? `<p class="resource-description">${esc(text)}</p>` : ''}<div class="resource-meta"><span>${esc(hostOf(entry.url))}</span>${isPending(entry) ? '' : linkStatus(entry)}</div>${sort}</div><button type="button" class="icon-button" data-edit="${id}" aria-label="Edit ${esc(entry.title)}" title="Edit">${icon('pencil')}</button></article>`;
 }
 
-function renderList() {
-  const config = {
-    resources: { title: 'Resources', description: 'Links and references worth keeping.', action: 'resource', empty: 'Save a link when you find one. A title is optional.' },
-    prompts: { title: 'Prompts', description: 'Wording you reuse.', action: 'prompt', empty: 'Keep the prompts that worked, with the wording intact.' },
-    notes: { title: 'Notes', description: 'Thoughts that do not need a home yet.', action: 'note', empty: 'Capture a thought. It does not need a title or a purpose.', import: 'Import .md' },
-    tools: { title: 'Tools', description: 'Software you are evaluating or using.', action: 'tool', empty: 'Add a tool you are trying, with a note on what it is for.' },
-    inbox: { title: 'Inbox', description: 'Everything you captured, before you decided where it belongs.', action: 'capture', empty: 'Capture something small. Sorting can happen later.' },
-    archive: { title: 'Archive', description: 'Kept, not deleted. Restore anything from its editor.', action: '', empty: 'Archived items appear here and can be restored at any time.' },
-  }[state.view];
-  const actions = config.action === 'capture'
-    ? `<button class="primary" data-action="capture">Quick capture</button>`
-    : config.action ? `<button class="primary" data-action="new-entry" data-kind="${config.action}">${icon('plus')} Add ${KIND_LABEL[config.action].toLowerCase()}</button>` : '';
-  const importer = config.import ? `<button class="secondary" data-action="import-notes">${icon('upload')} ${esc(config.import)}</button>` : '';
-  if (!state.entries.length) {
-    const cta = config.action === 'capture'
-      ? `<button class="primary" data-action="capture">Quick capture</button>`
-      : config.action ? `<button class="primary" data-action="new-entry" data-kind="${config.action}">${icon('plus')} Add ${KIND_LABEL[config.action].toLowerCase()}</button>` : '';
-    return header(config.title, config.description, importer) + `<div class="empty"><h2>${esc(config.title)} is empty.</h2><p>${esc(config.empty)}</p>${cta}${importer}</div>`;
+function renderInbox() {
+  const head = header('Inbox', { text: state.entries.length ? 'Choose where each one belongs.' : '' });
+  const notice = state.meta.ai ? '' : '<div class="notice"><p>Choose an AI model and Workbench describes and sorts these for you.</p><button class="secondary" data-action="settings" data-section="ai">Choose a model</button></div>';
+  if (!state.entries.length) return head + emptyState('check', 'All sorted', 'New captures land here when Workbench is not sure where they belong.');
+  return head + notice + `<div class="inbox">${state.entries.map(inboxRow).join('')}</div>` + loadMore();
+}
+
+async function sortEntry(button) {
+  const entry = state.entries.find((row) => row.id === button.dataset.sort);
+  const { kind } = button.dataset;
+  const move = (version, change) => api('/api/entries/' + entry.id, { method: 'PATCH', body: JSON.stringify({ version, ...change }) });
+  for (const node of button.parentNode.children) node.disabled = true;
+  try {
+    const saved = await move(entry.version, { kind, status: 'reference' });
+    await refresh();
+    toast('Moved to ' + VIEWS[kindView(kind)], {
+      label: 'Undo',
+      run: async () => {
+        try { await move(saved.version, { kind: entry.kind, status: 'inbox' }); } catch (error) { toast(error.message); }
+        await refresh();
+      },
+    });
+  } catch (error) {
+    toast(error.message);
+    await refresh();
   }
-  const head = header(config.title, config.description, importer + actions);
-  const filterLine = tagChips() || state.total ? `<div class="filter-line">${tagChips()}${countLine(state.total + (state.total === 1 ? ' item' : ' items'))}</div>` : '';
-  return head + filterLine + `<div class="entry-list">${state.entries.map(entryRow).join('')}</div>`;
 }
 
 /* ---------- my workflow and skills ---------- */
@@ -398,8 +522,8 @@ function flowLink(step) {
 function renderFlow() {
   const { flow, skill } = state;
   const own = state.view === 'skills';
-  const title = own ? 'Skills' : 'My workflow';
-  const head = header(title, own ? 'Instructions your agents can follow. Choose one to read it.' : 'From an idea to a finished feature. Choose a step to read its prompt.');
+  const title = VIEWS[state.view];
+  const head = header(title, { text: own ? 'Instructions your agents can follow. Choose one to read it.' : 'From an idea to a finished feature. Choose a step to read its prompt.' });
   if (!skill) return head + '<div class="empty"><h2>No skills yet.</h2><p>Push a skill to one of your skills repositories and open this page again.</p></div>';
   const groups = flow.groups.map((group) => `<section><h2>${esc(group.title)}</h2>${group.skills.map(flowLink).join('')}</section>`).join('');
   const [main, ...extra] = skill.files;
@@ -438,13 +562,14 @@ async function showStep() {
 
 function renderProjects() {
   if (state.openProject) {
-    const head = header(state.openProject, 'Saved together, across every type.', `<button class="secondary" data-action="close-project">${icon('arrow-left')} All projects</button>`);
-    return head + (state.entries.length ? `<div class="entry-list">${state.entries.map(entryRow).join('')}</div>` : `<div class="empty"><h2>This project is empty.</h2><p>Choose it from a note, tool, resource or screenshot's project dropdown.</p></div>`);
+    const back = `<button class="text-button back" data-action="close-project">${icon('arrow-left')}Projects</button>`;
+    return header(state.openProject, { count: state.total, back }) + (state.entries.length ? filters() + cards(state.entries) + loadMore() : emptyView());
   }
   const names = state.meta.projects;
-  const head = header('Projects', 'One place to group related material.', names.length ? `<button class="primary" data-action="new-project">${icon('plus')} New project</button>` : '');
-  if (!names.length) return head + `<div class="empty"><h2>No projects yet.</h2><p>Create one here. It will be available in your project dropdowns.</p><button class="primary" data-action="new-project">${icon('plus')} New project</button></div>`;
-  return head + `<div class="project-grid">${names.map(name => `<button class="project-card" data-project="${esc(name)}"><strong>${esc(name)}</strong><small>${state.meta.project_counts[name] || 0} items</small></button>`).join('')}</div>`;
+  const create = (cls) => `<button class="${cls}" data-action="new-project">${icon('plus')}New project</button>`;
+  if (!names.length) return header('Projects') + emptyState('folder', 'No projects yet', 'A project keeps related items together, whatever their type.', create('primary'));
+  const count = (number) => number === 1 ? '1 item' : (number || 0) + ' items';
+  return header('Projects', { count: names.length, actions: create('secondary') }) + `<div class="project-grid">${names.map((name) => `<button class="project-card" data-project="${esc(name)}">${icon('folder')}<strong>${esc(name)}</strong><small>${count(state.meta.project_counts[name])}</small></button>`).join('')}</div>`;
 }
 
 /* ---------- dialogs ---------- */
@@ -466,7 +591,7 @@ function fillSelect(node, values, selected) {
 
 function projectSelect(id, selected = '') {
   const names = [...new Set([...state.meta.projects, selected].filter(Boolean))];
-  return `<div class="field"><label for="${id}">Project (optional)</label><div class="project-picker"><select id="${id}" name="project" data-project-select>${projectOptions(names, selected)}</select><button type="button" class="secondary" data-action="new-project" data-project-target="${id}">New project</button></div></div>`;
+  return `<div class="field"><label for="${id}">Project</label><div class="project-picker"><select id="${id}" name="project" data-project-select>${projectOptions(names, selected)}</select><button type="button" class="secondary" data-action="new-project" data-project-target="${id}">New project</button></div></div>`;
 }
 
 function projectOptions(names, selected) {
@@ -485,7 +610,7 @@ function markdownSwitch() {
 }
 
 function noteFields(prefix, value, preview) {
-  const placeholder = 'Write or paste your note. Markdown renders in Preview.';
+  const placeholder = 'Write or paste. Markdown works.';
   const textarea = `<textarea id="${prefix}-content" class="content-editor" name="content" rows="10" maxlength="200000" placeholder="${placeholder}" required aria-describedby="${prefix}-error">${esc(value.content || '')}</textarea>`;
   if (!preview) return `<div class="field"><label for="${prefix}-content">Note</label>${textarea}</div>`;
   return `<div class="field md-field"><div class="field-label-row"><label for="${prefix}-content">Note</label>${markdownSwitch()}</div>${textarea}<div class="md-preview" id="${prefix}-preview" role="region" aria-label="Rendered note" hidden></div></div>`;
@@ -535,20 +660,22 @@ async function renderNotePreview(source) {
 function captureFields(kind, prefix, value = {}, options = {}) {
   const input = (name, label, { required = false, placeholder = '', type = 'text', max = 240 } = {}) => `<div class="field"><label for="${prefix}-${name}">${label}</label><input id="${prefix}-${name}" name="${name}" type="${type}" value="${esc(value[name] || '')}" maxlength="${max}" placeholder="${placeholder}" ${required ? 'required' : ''} aria-describedby="${prefix}-error"></div>`;
   const body = (label, required = false, placeholder = '', rows = 8) => `<div class="field"><label for="${prefix}-content">${label}</label><textarea id="${prefix}-content" class="content-editor" name="content" rows="${rows}" maxlength="200000" placeholder="${placeholder}" ${required ? 'required' : ''} aria-describedby="${prefix}-error">${esc(value.content || '')}</textarea></div>`;
-  const details = (markup) => `<details class="optional-details"><summary>Optional details</summary><div class="details-fields">${markup}</div></details>`;
+  // An item being edited shows every field, and its project sits beside them. A new one starts with only what it needs.
+  const project = value.id ? '' : projectSelect(prefix + '-project', value.project);
+  const details = (markup) => value.id ? markup : `<details class="more-fields"><summary>${icon('plus')}More details</summary>${markup}</details>`;
   if (kind === 'prompt') return body('Prompt', true, 'Paste or write your prompt.', 12);
-  if (kind === 'note') return noteFields(prefix, value, options.preview) + details(input('title', 'Title (optional)', { placeholder: 'Taken from the first line if left blank' }) + projectSelect(prefix + '-project', value.project));
-  if (kind === 'tool') return input('title', 'Tool name', { required: true, placeholder: 'e.g. Penpot' }) + input('url', 'Website (optional)', { type: 'url', placeholder: 'https://…', max: 4096 }) + body('What do you use it for? (optional)', false, 'A short note for yourself.', 3) + details(projectSelect(prefix + '-project', value.project) + (value.id ? '' : `<div class="field"><label for="${prefix}-status">Your usage</label><select id="${prefix}-status" name="status">${Object.entries(state.meta.statuses).map(([key, label]) => `<option value="${key}" ${key === (value.status || 'inbox') ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></div>`));
-  if (kind === 'resource') return input('url', 'Link', { required: true, type: 'url', placeholder: 'https://…', max: 4096 }) + details(input('title', 'Title (optional)', { placeholder: 'Filled in for you if left blank' }) + body('Description (optional)', false, 'How would this be useful to you? Leave blank to have it filled in.', 3) + projectSelect(prefix + '-project', value.project));
-  return input('title', 'Screenshot name (optional)', { placeholder: 'A useful name for this screenshot' }) + projectSelect(prefix + '-project', value.project) + body('Notes (optional)', false, '', 3) + details(input('url', 'Source website (optional)', { type: 'url', max: 4096, placeholder: 'https://…' }));
+  if (kind === 'note') return noteFields(prefix, value, options.preview) + details(input('title', 'Title (optional)', { placeholder: 'Taken from the first line if left blank' }) + project);
+  if (kind === 'tool') return input('title', 'Tool name', { required: true, placeholder: 'e.g. Penpot' }) + input('url', 'Website (optional)', { type: 'url', placeholder: 'https://…', max: 4096 }) + body('What do you use it for? (optional)', false, 'A short note for yourself.', 3) + details(project + (value.id ? '' : `<div class="field"><label for="${prefix}-status">Your usage</label><select id="${prefix}-status" name="status">${Object.entries(state.meta.statuses).map(([key, label]) => `<option value="${key}" ${key === (value.status || 'inbox') ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></div>`));
+  if (kind === 'resource') return input('url', 'Link', { required: true, type: 'url', placeholder: 'https://…', max: 4096 }) + details(input('title', 'Title (optional)', { placeholder: 'Filled in for you if left blank' }) + body('Description (optional)', false, 'How would this be useful to you? Leave blank to have it filled in.', 3) + project);
+  return input('title', 'Screenshot name (optional)', { placeholder: 'A useful name for this screenshot' }) + project + body('Notes (optional)', false, '', 3) + details(input('url', 'Source website (optional)', { type: 'url', max: 4096, placeholder: 'https://…' }));
 }
 
 /* Where a saved item lives. AI can file an item wrongly, so every saved item can be moved. */
 function filingFields(entry) {
-  const kinds = EDITABLE_KINDS.filter((kind) => kind === entry.kind || (kind === 'inspiration' ? entry.image_id : kind === 'resource' ? entry.url : true));
-  const select = (name, label, options, selected) => `<div class="field"><label for="entry-${name}">${label}</label><select id="entry-${name}" name="${name}">${options.map(([value, text]) => `<option value="${esc(value)}" ${value === selected ? 'selected' : ''}>${esc(text)}</option>`).join('')}</select></div>`;
-  const status = select('status', entry.kind === 'tool' ? 'Your usage' : 'Status', Object.entries(state.meta.statuses), entry.status);
-  return `<details class="optional-details" ${state.view === 'inbox' ? 'open' : ''}><summary>Type, tags and status</summary><div class="details-fields">${select('kind', 'Type', kinds.map((kind) => [kind, KIND_LABEL[kind]]), entry.kind)}<div class="field"><label for="entry-tags">Tags, separated by commas</label><input id="entry-tags" name="tags" value="${esc(entry.tags.join(', '))}" autocomplete="off"></div>${status}</div></details>`;
+  const image = entry.image_url ? `<img class="entry-image" src="${esc(entry.image_url)}" alt="Screenshot of ${esc(entry.title)}">` : '';
+  const kinds = kindsFor(entry).map((kind) => `<label class="kind-option" data-kind="${kind}"><input type="radio" name="kind" value="${kind}" ${kind === entry.kind ? 'checked' : ''}>${icon(KIND_ICON[kind])}${KIND_LABEL[kind]}</label>`).join('');
+  const statuses = Object.entries(state.meta.statuses).map(([value, label]) => `<option value="${value}" ${value === entry.status ? 'selected' : ''}>${esc(label)}</option>`).join('');
+  return `<div class="entry-side">${image}<fieldset class="field"><legend>Type</legend><div class="kind-options">${kinds}</div></fieldset>${projectSelect('entry-project', entry.project)}<div class="field"><label for="entry-tags">Tags, separated by commas</label><input id="entry-tags" name="tags" value="${esc(entry.tags.join(', '))}" autocomplete="off"></div><div class="field"><label for="entry-status">${entry.kind === 'tool' ? 'Your usage' : 'Status'}</label><select id="entry-status" name="status">${statuses}</select></div></div>`;
 }
 
 function prepareEntryForm(entry, presetKind = 'note') {
@@ -564,16 +691,20 @@ function prepareEntryForm(entry, presetKind = 'note') {
   form.dataset.archived = entry && entry.archived ? '1' : '0';
   const label = kind === 'resource' ? 'link' : KIND_LABEL[kind].toLowerCase();
   $('#entry-dialog-title').textContent = `${entry ? 'Edit' : 'Add'} ${label}`;
-  $('#entry-fields').innerHTML = captureFields(kind, 'entry', value, { preview: kind === 'note' }) + (entry ? filingFields(entry) : '');
+  const fields = captureFields(kind, 'entry', value, { preview: kind === 'note' });
+  $('#entry-fields').innerHTML = entry ? `<div class="entry-columns"><div>${fields}</div>${filingFields(entry)}</div>` : fields;
   if ($('#entry-content')) $('#entry-content').value = value.content || '';
-  setNotePane('write', false);
+  // A saved note opens to be read. A new one opens to be written.
+  setNotePane(entry ? 'preview' : 'write', false);
   $('#entry-error').hidden = true;
   $('#entry-archive').hidden = !entry;
   $('#entry-archive').textContent = entry && entry.archived ? 'Restore' : 'Archive';
   $('#entry-download').hidden = !(entry && kind === 'note');
   $('#entry-submit').textContent = entry ? 'Save changes' : 'Save ' + label;
   openDialog('#entry-dialog');
-  $('#entry-fields input, #entry-fields textarea')?.focus();
+  $('#entry-dialog').scrollTop = 0;
+  // Editing starts with a choice, so the keyboard stays away until a field is chosen.
+  if (!entry) $('#entry-fields input, #entry-fields textarea')?.focus();
 }
 
 function rememberCapture() {
@@ -584,20 +715,17 @@ function rememberCapture() {
 function selectCaptureKind(kind) {
   rememberCapture();
   state.captureKind = kind;
-  for (const button of $$('#capture-types button')) {
-    button.classList.toggle('active', button.dataset.captureKind === kind);
-    button.setAttribute('aria-pressed', String(button.dataset.captureKind === kind));
-  }
+  for (const button of $$('#capture-types [data-capture-kind]')) button.setAttribute('aria-pressed', String(button.dataset.captureKind === kind));
   const value = state.captureDrafts[kind] || {};
   $('#capture-fields').innerHTML = captureFields(kind, 'capture', value);
   if ($('#capture-content')) $('#capture-content').value = value.content || '';
   $('#capture-error').hidden = true;
-  $('#capture-submit').textContent = 'Save ' + KIND_LABEL[kind].toLowerCase();
+  $('#capture-submit').textContent = 'Save ' + (ADD_LABEL[kind] || KIND_LABEL[kind].toLowerCase());
   $('#capture-fields input, #capture-fields textarea')?.focus();
 }
 
 function openCapture() {
-  if (!state.captureKind) selectCaptureKind('note');
+  if (!state.captureKind) selectCaptureKind(state.view === 'inspirations' ? 'note' : KIND_VIEWS[state.view] || 'note');
   openDialog('#capture-dialog');
   $('#capture-fields input, #capture-fields textarea')?.focus();
 }
@@ -638,7 +766,7 @@ async function submitEntryForm(event, quick) {
       state.captureKind = null;
       $('#capture-fields').innerHTML = '';
     }
-    toast(KIND_LABEL[body.kind] + ' saved.');
+    toast(KIND_LABEL[body.kind] + ' saved');
     await refresh();
   } catch (error) {
     errorNode.textContent = error.message;
@@ -663,14 +791,18 @@ function resetFilters() {
 }
 
 async function showView(view, hash = '#' + view) {
+  const changed = view !== state.view;
   state.view = view;
   state.openProject = '';
+  if (changed) state.entries = [];
   if (location.hash !== hash) history.replaceState(null, '', hash);
   resetFilters();
-  $('#sidebar').classList.remove('open');
-  $('#sidebar-backdrop').hidden = true;
-  $('#menu-toggle').setAttribute('aria-expanded', 'false');
+  $('.shell').classList.remove('searching');
+  $('#search').blur();
+  closeDialog('#more-dialog');
   await refresh();
+  $('#main').scrollTop = 0;
+  $('#kind-tabs .active')?.scrollIntoView({ block: 'nearest', inline: 'center' });
   if (showsSkills()) checkGitHub();
 }
 
@@ -699,6 +831,7 @@ function confirmAction(title, message, acceptLabel) {
 /* ---------- uploads ---------- */
 
 function openUpload(files = []) {
+  closeDialog('#capture-dialog');
   if (!state.uploadQueue.length) {
     $('#upload-project').value = state.filters.project || state.openProject || '';
     $('#upload-error').hidden = true;
@@ -726,7 +859,7 @@ function renderQueue() {
   $('#upload-queue').innerHTML = queue.map((file, index) => `<div class="queue-item"><span>${esc(file.name)}</span><button type="button" class="text-button" data-queue-remove="${index}" ${state.uploading ? 'disabled' : ''} aria-label="Remove ${esc(file.name)}">Remove</button></div>`).join('');
   for (const node of $$('#upload-dialog input, #upload-dialog select, #upload-dialog button')) node.disabled = state.uploading;
   $('#upload-submit').disabled = !queue.length || state.uploading;
-  $('#upload-submit').textContent = state.uploading ? 'Saving…' : queue.length ? `Save ${queue.length} screenshot${queue.length === 1 ? '' : 's'}` : 'Save screenshots';
+  $('#upload-submit').textContent = state.uploading ? 'Saving…' : queue.length === 1 ? 'Save screenshot' : `Save ${queue.length || ''} screenshots`;
 }
 
 async function submitUpload() {
@@ -757,10 +890,8 @@ async function submitUpload() {
       renderQueue();
     }
     $('#upload-dialog').close();
-    toast(saved === 1 ? 'Screenshot saved.' : saved + ' screenshots saved.');
-    state.view = 'inspirations';
-    if (location.hash !== '#inspirations') history.replaceState(null, '', '#inspirations');
-    await refresh();
+    toast(saved === 1 ? 'Screenshot saved' : saved + ' screenshots saved');
+    await showView('inspirations');
   } catch (error) {
     $('#upload-error').textContent = `${currentFile?.name || 'Upload'}: ${error.message}${saved ? ' Earlier screenshots were saved; retry saves only the remaining files.' : ''}`;
     $('#upload-error').hidden = false;
@@ -774,19 +905,51 @@ async function submitUpload() {
 
 /* ---------- listeners ---------- */
 
-function afterRender() {
-  if (state.filters.q) $('#search').value = state.filters.q;
-  if (showsSkills()) wireFlowLinks();
-}
-
 $('#search').addEventListener('input', debounce(async event => {
   state.filters.q = event.target.value.trim();
-  $('#page').setAttribute('aria-busy', 'true');
   status('Searching…');
-  try { await loadEntries(); render(); status('Ready'); }
-  catch (error) { status('Search failed', 'failed'); toast(error.message); }
-  finally { $('#page').removeAttribute('aria-busy'); }
+  try { await loadEntries(); render(); status(state.filters.q ? state.total + ' results' : 'Ready'); }
+  catch (error) { showFailure(error); }
 }, 220));
+
+function openSearch() {
+  $('.shell').classList.add('searching');
+  render();
+  $('#search').focus();
+}
+
+async function closeSearch() {
+  $('.shell').classList.remove('searching');
+  $('#search').blur();
+  $('#search').value = '';
+  const searched = state.filters.q;
+  state.filters.q = '';
+  if (searched) await refresh();
+  else render();
+}
+
+async function copyPrompt(id) {
+  try {
+    // The browser accepts a promise here, so the copy still counts as part of the click.
+    const text = api('/api/entries/' + id).then((entry) => new Blob([entry.content], { type: 'text/plain' }));
+    await navigator.clipboard.write([new ClipboardItem({ 'text/plain': text })]);
+    toast('Prompt copied');
+  } catch { toast('The prompt could not be copied'); }
+}
+
+async function restoreEntry(id) {
+  const entry = state.entries.find((row) => row.id === id);
+  try {
+    await api('/api/entries/' + id, { method: 'PATCH', body: JSON.stringify({ version: entry.version, archived: false }) });
+    toast('Restored');
+  } catch (error) { toast(error.message); }
+  await refresh();
+}
+
+async function signOut() {
+  try { await api('/api/auth/logout', { method: 'POST' }); } catch { /* The reload shows whether it worked. */ }
+  location.reload();
+}
 
 function debounce(fn, wait) {
   let timer;
@@ -799,14 +962,30 @@ function debounce(fn, wait) {
 document.addEventListener('click', async (event) => {
   const button = event.target.closest('button');
   if (!button) return;
-  if (button.dataset.view) { await showView(button.dataset.view); return; }
+  if (button.dataset.view) {
+    // Pressing the current tab again goes back to the top, as phone apps do.
+    if (button.dataset.view === state.view && !state.filters.q && !state.openProject) $('#main').scrollTo({ top: 0, behavior: 'smooth' });
+    await showView(button.dataset.view);
+    return;
+  }
+  if (button.dataset.sort) { await sortEntry(button); return; }
   if (button.dataset.tag !== undefined) { state.filters.tag = button.dataset.tag; await loadEntries(); render(); return; }
   if (button.dataset.viewer) { await openViewer(button.dataset.viewer); return; }
   if (button.dataset.edit) { await openEntry(button.dataset.edit); return; }
-  if (button.dataset.project) { state.openProject = button.dataset.project; await loadProject(button.dataset.project); render(); return; }
+  if (button.dataset.project) { state.openProject = button.dataset.project; await refresh(); $('#main').scrollTop = 0; return; }
   if (button.dataset.close) { closeDialog('#' + button.dataset.close); return; }
-  if (button.dataset.canvas) { await saveAppearance({ canvas: button.dataset.canvas }); return; }
-  if (button.dataset.sidebar) { await saveAppearance({ sidebar: button.dataset.sidebar }); return; }
+  if (button.dataset.mode) { await saveAppearance({ mode: button.dataset.mode }); return; }
+  if (button.dataset.hue) {
+    // A colour needs some strength to be visible.
+    await saveAppearance({ hue: Number(button.dataset.hue), tint: state.appearance.tint === 'none' ? 'soft' : state.appearance.tint });
+    return;
+  }
+  if (button.dataset.tint) { await saveAppearance({ tint: button.dataset.tint }); return; }
+  if (button.dataset.copy) {
+    await navigator.clipboard.writeText($('#' + button.dataset.copy).value);
+    toast('Copied');
+    return;
+  }
   if (button.dataset.captureKind) { selectCaptureKind(button.dataset.captureKind); return; }
   if (button.dataset.queueRemove !== undefined) { state.uploadQueue.splice(Number(button.dataset.queueRemove), 1); renderQueue(); return; }
   if (button.dataset.mdMode) { setNotePane(button.dataset.mdMode); return; }
@@ -815,10 +994,17 @@ document.addEventListener('click', async (event) => {
   if (!action) return;
   if (action === 'upload') { openUpload(); return; }
   if (action === 'capture') { openCapture(); return; }
-  if (action === 'more-resources') {
+  if (action === 'search') { openSearch(); return; }
+  if (action === 'close-search') { await closeSearch(); return; }
+  if (action === 'more') { openDialog('#more-dialog'); return; }
+  if (action === 'logout') { await signOut(); return; }
+  if (action === 'reload') { button.disabled = true; await start(); return; }
+  if (action === 'copy-prompt') { await copyPrompt(button.dataset.entryId); return; }
+  if (action === 'restore') { button.disabled = true; await restoreEntry(button.dataset.entryId); return; }
+  if (action === 'load-more') {
     button.disabled = true; button.textContent = 'Loading…';
     try { await loadEntries(true); render(); }
-    catch (error) { button.disabled = false; button.textContent = 'Load more links'; toast(error.message); }
+    catch (error) { button.disabled = false; button.textContent = 'Load more'; toast(error.message); }
     return;
   }
   if (action === 'retry-link') {
@@ -846,8 +1032,7 @@ document.addEventListener('click', async (event) => {
 document.addEventListener('change', async (event) => {
   const target = event.target;
   if (target.id === 'project-filter') { state.filters.project = target.value; await loadEntries(); render(); return; }
-  if (target.id === 'upload-files') { queueFiles(target.files); target.value = ''; return; }
-  if (target.id === 'import-file' ) return;
+  if (target.id === 'upload-files') { queueFiles(target.files); target.value = ''; }
 });
 
 const pageArea = $('#main');
@@ -861,7 +1046,6 @@ pageArea.addEventListener('drop', (event) => {
 });
 
 $('#upload-submit').addEventListener('click', submitUpload);
-$('#viewer-zoom').addEventListener('click', () => $('#viewer-dialog').classList.toggle('zoomed'));
 $('#viewer-viewport').addEventListener('click', () => $('#viewer-dialog').classList.toggle('zoomed'));
 $('#viewer-edit').addEventListener('click', async () => {
   const id = state.viewerId;
@@ -878,23 +1062,13 @@ async function openViewer(entryId) {
   $('#viewer-dialog').classList.remove('zoomed');
   $('#viewer-title').textContent = entry.title;
   $('#viewer-viewport').innerHTML = `<img src="${esc(entry.image_url)}" alt="${esc(entry.title)}">`;
-  const bits = [entry.project || 'No project'];
-  if (entry.tags.length) bits.push(entry.tags.join(', '));
-  bits.push(dateLabel(entry.updated_at));
-  $('#viewer-meta').textContent = bits.join(' · ');
+  $('#viewer-kind').innerHTML = kindTag(entry.kind);
+  $('#viewer-meta').textContent = [entry.project, entry.tags.join(', '), 'Saved ' + dateLabel(entry.created_at)].filter(Boolean).join('\n');
   $('#viewer-about').textContent = entry.description;
   $('#viewer-about').hidden = !entry.description;
   $('#viewer-source').hidden = !entry.url;
   if (entry.url) $('#viewer-source').href = entry.url;
   $('#viewer-dialog').showModal();
-}
-
-async function loadProject(name) {
-  const params = new URLSearchParams({ limit: '250', project: name });
-  if (state.filters.q) params.set('q', state.filters.q);
-  const data = await api('/api/entries?' + params.toString());
-  state.entries = data.entries;
-  state.total = data.total;
 }
 
 const dropzone = $('#dropzone');
@@ -936,7 +1110,7 @@ $('#entry-archive').addEventListener('click', async () => {
   try {
     await api('/api/entries/' + id, { method: 'PATCH', body: JSON.stringify({ version: Number(form.dataset.version), archived: !archived }) });
     closeDialog('#entry-dialog');
-    toast(archived ? 'Restored.' : 'Archived.');
+    toast(archived ? 'Restored' : 'Archived');
     await refresh();
   } catch (error) {
     $('#entry-error').textContent = error.message;
@@ -944,19 +1118,37 @@ $('#entry-archive').addEventListener('click', async () => {
   }
 });
 
-$('#settings-dialog').addEventListener('click', (event) => {
-  if (event.target.closest('[data-close]')) closeDialog('#settings-dialog');
-});
+function showSettingsSection(section) {
+  for (const button of $$('[data-section].nav-item')) setCurrent(button, button.dataset.section === section);
+  for (const panel of $$('[data-panel]')) panel.hidden = panel.dataset.panel !== section;
+  $('.settings-panels').scrollTop = 0;
+}
 
-$('#settings').addEventListener('click', () => {
+function openSettings(section) {
+  closeDialog('#more-dialog');
   $('#capture-key-new').hidden = true;
   $('#capture-key-value').value = '';
-  $('#capture-key-result').textContent = '';
-  $('#model-result').textContent = '';
+  for (const node of $$('#settings-dialog .form-result')) node.textContent = '';
+  showSettingsSection($(`[data-panel="${CSS.escape(section || '')}"]`) ? section : 'appearance');
   openDialog('#settings-dialog');
+  $('.settings-nav .active').scrollIntoView({ block: 'nearest', inline: 'center' });
   loadCaptureKeys();
   loadModel();
+}
+
+document.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-action="settings"], .nav-item[data-section]');
+  if (button?.dataset.action) openSettings(button.dataset.section);
+  else if (button) showSettingsSection(button.dataset.section);
 });
+
+/* These hold no unsaved text, so a click beside them closes them. */
+for (const dialog of $$('#more-dialog, #settings-dialog, #viewer-dialog')) {
+  dialog.addEventListener('click', (event) => {
+    const box = dialog.getBoundingClientRect();
+    if (event.target === dialog && (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom)) dialog.close();
+  });
+}
 
 function showModel(model) {
   $('#model-url').value = model.url || '';
@@ -998,7 +1190,7 @@ $('#model-remove').addEventListener('click', async () => {
 async function loadCaptureKeys() {
   try {
     const { keys } = await api('/api/capture-keys');
-    $('#capture-keys').innerHTML = keys.map((key) => `<li><span>${esc(key.name)}<small>${esc(dateLabel(key.created_at))}</small></span><button type="button" class="text-button" data-revoke-key="${esc(key.id)}" aria-label="Revoke ${esc(key.name)}">Revoke</button></li>`).join('');
+    $('#capture-keys').innerHTML = keys.map((key) => `<li>${icon('devices')}<span>${esc(key.name)}<small>Connected ${esc(dateLabel(key.created_at))}</small></span><button type="button" class="text-button" data-revoke-key="${esc(key.id)}" aria-label="Remove ${esc(key.name)}">Remove</button></li>`).join('');
   } catch (error) { $('#capture-key-result').textContent = error.message; }
 }
 
@@ -1008,7 +1200,7 @@ $('#capture-keys').addEventListener('click', async (event) => {
   button.disabled = true;
   try {
     await api('/api/capture-keys/' + button.dataset.revokeKey, { method: 'DELETE' });
-    $('#capture-key-result').textContent = 'Key revoked.';
+    $('#capture-key-result').textContent = 'Removed. That device can no longer save here.';
   } catch (error) { $('#capture-key-result').textContent = error.message; }
   await loadCaptureKeys();
 });
@@ -1020,16 +1212,11 @@ $('#capture-key-form').addEventListener('submit', async (event) => {
     const { key } = await api('/api/capture-keys', { method: 'POST', body: JSON.stringify({ name: $('#capture-key-name').value }) });
     form.reset();
     $('#capture-key-new').hidden = false;
+    $('#capture-key-origin').value = location.origin;
     $('#capture-key-value').value = key;
-    $('#capture-key-value').select();
     $('#capture-key-result').textContent = '';
     await loadCaptureKeys();
   } catch (error) { $('#capture-key-result').textContent = error.message; }
-});
-
-$('#capture-key-copy').addEventListener('click', async () => {
-  await navigator.clipboard.writeText($('#capture-key-value').value);
-  $('#capture-key-result').textContent = 'Key copied.';
 });
 
 $('#password-form').addEventListener('submit', async (event) => {
@@ -1066,24 +1253,6 @@ $('#import-form').addEventListener('submit', async (event) => {
   }
 });
 
-$('#logout').addEventListener('click', async () => {
-  try { await api('/api/auth/logout', { method: 'POST' }); } catch (error) { /* ignore */ }
-  location.reload();
-});
-
-$('#quick-capture').addEventListener('click', openCapture);
-$('#menu-toggle').addEventListener('click', () => {
-  const sidebar = $('#sidebar');
-  const open = sidebar.classList.toggle('open');
-  $('#sidebar-backdrop').hidden = !open;
-  $('#menu-toggle').setAttribute('aria-expanded', String(open));
-});
-$('#sidebar-backdrop').addEventListener('click', () => {
-  $('#sidebar').classList.remove('open');
-  $('#sidebar-backdrop').hidden = true;
-  $('#menu-toggle').setAttribute('aria-expanded', 'false');
-});
-
 let lastSpaceAt = 0;
 document.addEventListener('keydown', event => {
   const target = document.activeElement;
@@ -1102,8 +1271,12 @@ document.addEventListener('keydown', event => {
   }
   lastSpaceAt = 0;
   if (event.key === 'n') { event.preventDefault(); openCapture(); }
-  if (event.key === '/') { event.preventDefault(); $('#search').focus(); }
-  if (event.key === 'Escape' && $('#sidebar').classList.contains('open')) { $('#sidebar').classList.remove('open'); $('#sidebar-backdrop').hidden = true; }
+  if (event.key === '/') { event.preventDefault(); openSearch(); }
+});
+$('#search').addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') { event.preventDefault(); closeSearch(); }
+  // On a phone, Enter puts the keyboard away so the results are visible.
+  if (event.key === 'Enter') event.target.blur();
 });
 window.addEventListener('blur', () => { lastSpaceAt = 0; });
 
@@ -1115,7 +1288,7 @@ $('#note-import')?.addEventListener('change', async (event) => {
   for (const file of files) form.append('files', file);
   const project = state.filters.project || state.openProject;
   if (project) form.append('project', project);
-  status('Importing…', 'busy');
+  status('Importing…');
   try {
     const data = await api('/api/notes/import', { method: 'POST', body: form });
     const imported = data.imported === 1 ? 'Imported 1 note.' : `Imported ${data.imported} notes.`;
@@ -1151,7 +1324,7 @@ $('#project-form').addEventListener('submit', async event => {
     $('#project-dialog').close();
     if (state.view === 'projects' && !state.openProject) render();
     target?.focus();
-    toast('Project ready.');
+    toast('Project created');
   } catch (problem) {
     error.textContent = problem.message;
     error.hidden = false;
@@ -1169,15 +1342,15 @@ for (const dialog of $$('#entry-dialog, #capture-dialog, #project-dialog, #uploa
 }
 
 document.addEventListener('error', event => {
-  if (!event.target.matches?.('img.resource-logo')) return;
+  if (!event.target.matches?.('img.site-logo')) return;
   const replacement = document.createElement('span');
-  replacement.className = 'resource-logo resource-logo-fallback';
+  replacement.className = event.target.className;
   replacement.setAttribute('aria-hidden', 'true');
   replacement.textContent = event.target.dataset.fallback || 'L';
   event.target.replaceWith(replacement);
 }, true);
 setInterval(async () => {
-  if (document.hidden || !['resources', 'inbox'].includes(state.view) || $('dialog[open]') || document.activeElement === $('#search')) return;
+  if (document.hidden || showsSkills() || $('dialog[open]') || document.activeElement === $('#search')) return;
   if (!state.meta.ai || !state.entries.some(entry => ['pending', 'working'].includes(entry.enrichment_state))) return;
   try { await Promise.all([loadMeta(), loadEntries()]); render(); } catch (_) { /* Keep saved content visible until a manual retry. */ }
 }, 4000);
@@ -1191,10 +1364,9 @@ window.addEventListener('hashchange', async () => {
   await openItemFromHash();
 });
 
-(async function boot() {
+async function start() {
   try {
     state.view = viewFromHash();
-    applyAppearance({ canvas: document.documentElement.dataset.canvas || 'ink', sidebar: document.documentElement.dataset.sidebar || 'dim' });
     $('#page').innerHTML = skeleton();
     $('#main').setAttribute('aria-busy', 'true');
     const session = await api('/api/session');
@@ -1204,7 +1376,9 @@ window.addEventListener('hashchange', async () => {
     await openItemFromHash();
     if (showsSkills()) checkGitHub();
   } catch (error) {
-    status('Failed', 'failed');
-    toast(error.message);
+    showFailure(error);
   }
-})();
+}
+
+applyAppearance(state.appearance);
+start();

@@ -26,7 +26,7 @@ def register(app):
 
     @app.get("/static/<name>")
     def static_file(name):
-        if name not in ("style.css", "login.js", "app.js", "favicon.svg", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "ibm-plex-sans-latin-400-normal.woff2", "ibm-plex-sans-latin-600-normal.woff2"):
+        if name not in ("style.css", "login.js", "app.js", "favicon.svg", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "onest-latin.woff2"):
             abort(404)
         return send_file(static / name, conditional=False)
 

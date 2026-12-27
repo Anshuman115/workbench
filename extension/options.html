@@ -1,19 +1,32 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Save to Workbench settings</title><link rel="stylesheet" href="style.css"><script type="module" src="options.js"></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect Workbench</title><link rel="icon" href="icons/32.png"><link rel="stylesheet" href="style.css"><script type="module" src="options.js"></script></head>
 <body class="options">
 <main>
-  <h1>Connect your Workbench</h1>
-  <p class="muted">In Workbench, open Settings &amp; backups, create a key under Capture from other devices, and paste it here.</p>
+  <img src="icons/128.png" alt="" width="48" height="48">
+  <h1 id="heading">Connect Workbench</h1>
   <form id="form">
-    <label for="origin">Workbench address</label>
-    <input id="origin" type="url" placeholder="https://workbench.example.com" autocomplete="off" required>
-    <label for="key">Key</label>
-    <input id="key" type="password" autocomplete="off" required>
-    <button class="primary" type="submit">Connect</button>
-    <p id="result" class="status" role="status"></p>
+    <div class="field">
+      <label for="origin">Your Workbench address</label>
+      <input id="origin" type="url" placeholder="https://workbench.example.com" autocomplete="off" required>
+    </div>
+    <div class="field">
+      <label for="key">Key</label>
+      <input id="key" type="password" autocomplete="off" required>
+      <p class="muted">Create one in Workbench, under Settings, Devices. <a id="devices" target="_blank" rel="noopener" hidden>Open that page</a></p>
+    </div>
+    <button class="primary" type="submit" id="connect">Connect</button>
+    <p id="result" class="result" role="status"></p>
   </form>
-  <p class="muted">Click the extension, or press Alt+Shift+S, to save the page you are on. If you select text first, the text is saved as a prompt or a note. The page text goes to the AI model you set up for Workbench. To keep a page away from it, right-click the page and choose Save to Workbench without AI.</p>
+  <section id="ready" hidden>
+    <p>Open any page and click the Workbench icon, or press <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>S</kbd>.</p>
+    <ul>
+      <li>To keep the icon in view, pin it from the puzzle menu beside the address bar.</li>
+      <li>Select text first to save it as a prompt or a note.</li>
+      <li>Pages go to the AI model you chose. To keep one away from it, right-click the page and choose <b>Save to Workbench without AI</b>.</li>
+    </ul>
+    <button id="edit">Change connection</button>
+  </section>
 </main>
 </body>
 </html>

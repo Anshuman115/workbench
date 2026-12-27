@@ -5,13 +5,18 @@ async function captureResponsiveContract() {
   document.querySelectorAll('dialog[open]').forEach(node => node.close());
   await showView('notes');
   if (innerWidth <= 820) {
-    document.querySelector('#menu-toggle').click();
-    await new Promise(resolve => setTimeout(resolve, 220));
-    const button = document.querySelector('[data-view="notes"]');
-    const rect = button.getBoundingClientRect();
-    const hit = document.elementFromPoint(rect.left + rect.width / 2,rect.top + rect.height / 2);
-    check('Mobile navigation is above its backdrop', hit?.closest('[data-view]') === button, hit?.outerHTML.slice(0,120));
-    document.querySelector('#menu-toggle').click();
+    const tabs = [...document.querySelectorAll('.tab-bar button')];
+    check('Every tab is on screen, reachable and at least 44px tall', tabs.length === 5 && tabs.every(button => {
+      const rect = button.getBoundingClientRect();
+      return rect.height >= 44 && rect.bottom <= innerHeight && document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)?.closest('button') === button;
+    }));
+    const reachable = new Set([...document.querySelectorAll('.tab-bar [data-view], .kind-tabs [data-view], #more-dialog [data-view]')].map(button => button.dataset.view));
+    check('Every view can be reached without the sidebar', Object.keys(VIEWS).every(view => reachable.has(view)), [...reachable]);
+    document.querySelector('[data-action="more"]').click();
+    document.querySelector('#more-dialog [data-view="archive"]').click();
+    await new Promise(resolve => setTimeout(resolve, 300));
+    check('More opens a view and closes itself', state.view === 'archive' && !document.querySelector('#more-dialog').open);
+    await showView('notes');
   }
   document.querySelector('[data-action="new-entry"]').click();
   const dialog = document.querySelector('#entry-dialog');

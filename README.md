@@ -49,7 +49,7 @@ The website shows its last copy at once and checks for changes each time you ope
 
 ## Describe links and sort captures
 
-Open **Settings & backups** and fill in **AI model**: the API address, the model's name and the key. Any service or gateway with an OpenAI-compatible `/chat/completions` API works. **Test and save** asks the model a question first, so a wrong key or name is refused. A change applies to the next page, without a restart.
+Open **Settings**, then **AI model**, and fill in three things: the API address, the model's name and the key. Any service or gateway with an OpenAI-compatible `/chat/completions` API works. **Test and save** asks the model a question first, so a wrong key or name is refused. A change applies to the next page, without a restart.
 
 The text and screenshot of each page you save are sent to the model. One that only reads text still sorts everything from the text.
 
@@ -62,7 +62,7 @@ Everything is saved first and sorted afterwards, so a page is never lost if the 
 ### Chrome on a computer
 
 1. Open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and pick the `extension` folder of this repository.
-2. In Workbench, open **Settings & backups** and create a key under **Capture from other devices**.
+2. In Workbench, open **Settings**, then **Devices**, and create a key.
 3. Paste your Workbench address and the key into the page the extension opened.
 
 Click the extension, or press Alt+Shift+S, on any page. The popup shows where the page went, with **Change** and **Open**. When the model is not sure, the page stays in the Inbox and the popup asks you.
@@ -91,7 +91,7 @@ Create a key named after your phone, as above. Then make a shortcut in the Short
 
 In Chrome, choose **Share**, then your shortcut.
 
-Links from a phone have no screenshot, so they become tools or resources, never inspirations. They stay in the Inbox after sorting, ready to try on your computer. To take one out, press **Edit** and change its status.
+Links from a phone have no screenshot, so they become tools or resources, never inspirations. They stay in the Inbox after sorting, ready to try on your computer. To take one out, choose where it belongs.
 
 If you lose a device, revoke its key in Settings. A key can only add items and sort what was captured.
 
@@ -106,7 +106,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 
 ## Credits
 
-[IBM Plex Sans](licenses/IBM-Plex-OFL.txt) and [Lucide](licenses/Lucide.txt) icons, under their own licences.
+[Onest](licenses/Onest-OFL.txt) and [Lucide](licenses/Lucide.txt) icons, under their own licences.
 
 ## License
 

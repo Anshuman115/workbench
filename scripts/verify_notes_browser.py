@@ -55,7 +55,7 @@ def main():
                 document, rejected = write_fixtures(args.output_dir, run)
                 page.evaluate("async () => { document.querySelectorAll('dialog[open]').forEach(node => node.close()); await showView('notes'); }")
                 page.set_input_files("#note-import", [str(document), str(rejected)])
-                page.wait_for_function("(title) => [...document.querySelectorAll('.entry-row strong')].some(node => node.textContent === title)", arg=f"Imported {run}")
+                page.wait_for_function("(title) => [...document.querySelectorAll('.card strong')].some(node => node.textContent === title)", arg=f"Imported {run}")
                 saved = page.evaluate("async (title) => { const found = await api('/api/entries?kind=note&q=' + encodeURIComponent(title.split(' ').pop())); const note = await api('/api/entries/' + found.entries[0].id); return { total: found.total, title: note.title, content: note.content }; }", f"Imported {run}")
                 assert saved["total"] == 1, saved
                 assert saved["title"] == f"Imported {run}", saved

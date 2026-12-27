@@ -24,6 +24,8 @@ async function captureFormContract() {
   check('Tool starts with its name and has no generic metadata', fields[0] === 'entry-title' && !fields.some(id => ['entry-kind', 'entry-folder', 'entry-summary', 'entry-tags'].includes(id)), fields);
   close();
   document.querySelector('#quick-capture').click();
+  check('Adding starts with the type of the current view', document.querySelector('[data-capture-kind="tool"]').getAttribute('aria-pressed') === 'true');
+  document.querySelector('[data-capture-kind="note"]').click();
   fields = visibleFields('#capture-dialog');
   check('Quick note has no URL', fields.includes('capture-content') && !fields.includes('capture-url'), fields);
   const content = document.querySelector('#capture-content');

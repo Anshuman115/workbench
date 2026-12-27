@@ -12,7 +12,7 @@ def test_login_page_is_public_but_application_bundle_and_data_are_private(tmp_pa
     assert client.get("/static/app.js").status_code == 401
     login(client)
     response = client.get("/")
-    assert b"Quick capture" in response.data
+    assert b"Add to Workbench" in response.data
     assert b"Settings" in response.data
     assert "Inspirations" in response.get_data(as_text=True)
     assert b'id="confirm-dialog"' in response.data
@@ -51,6 +51,6 @@ def test_login_and_library_pages_reference_the_favicons(tmp_path):
         if authenticated:
             login(client)
         html = client.get("/").data
-        assert b'href="/static/favicon.svg?v=1"' in html
-        assert b'href="/favicon.ico?v=1"' in html
+        assert b'href="/static/favicon.svg?v=2"' in html
+        assert b'href="/favicon.ico?v=2"' in html
 

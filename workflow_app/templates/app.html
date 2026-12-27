@@ -1,52 +1,218 @@
+{%- macro icon(name) %}<svg class="icon" aria-hidden="true"><use href="#i-{{ name }}"></use></svg>{% endmacro -%}
+{%- macro close(dialog, label) %}<button type="button" class="icon-button" data-close="{{ dialog }}" aria-label="{{ label }}">{{ icon('x') }}</button>{% endmacro -%}
+{%- set kinds = [('inspirations', 'inspiration', 'Inspirations', 'image'), ('tools', 'tool', 'Tools', 'wrench'), ('resources', 'resource', 'Resources', 'link'), ('prompts', 'prompt', 'Prompts', 'message-square'), ('notes', 'note', 'Notes', 'file-text')] -%}
 <!doctype html>
-<html lang="en" data-canvas="{{ canvas }}" data-sidebar="{{ sidebar }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>Library · Workbench</title><link rel="icon" href="/favicon.ico?v=1" sizes="16x16 32x32 48x48" type="image/vnd.microsoft.icon"><link rel="icon" href="/static/favicon.svg?v=1" sizes="any" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0b0b0c"><link rel="apple-touch-icon" href="/static/icon-192.png"><link rel="stylesheet" href="/static/style.css"><script src="/static/app.js" defer></script></head>
+<html lang="en" data-mode="{{ mode }}" data-hue="{{ hue }}" data-tint="{{ tint }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>Workbench</title>
+<link rel="icon" href="/favicon.ico?v=2" sizes="16x16 32x32 48x48" type="image/vnd.microsoft.icon">
+<link rel="icon" href="/static/favicon.svg?v=2" sizes="any" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#17181c">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<link rel="preload" href="/static/onest-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/app.js" defer></script>
+</head>
 <body>
-<svg class="sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><symbol id="i-archive" viewBox="0 0 24 24"><rect width="20" height="5" x="2" y="3" rx="1"/> <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/> <path d="M10 12h4"/></symbol><symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/> <path d="M19 12H5"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol><symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol><symbol id="i-chevron-up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M12 15V3"/> <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/> <path d="m7 10 5 5 5-5"/></symbol><symbol id="i-external-link" viewBox="0 0 24 24"><path d="M15 3h6v6"/> <path d="M10 14 21 3"/> <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol><symbol id="i-file-text" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/> <path d="M14 2v4a2 2 0 0 0 2 2h4"/> <path d="M10 9H8"/> <path d="M16 13H8"/> <path d="M16 17H8"/></symbol><symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol><symbol id="i-image" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/> <circle cx="9" cy="9" r="2"/> <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></symbol><symbol id="i-inbox" viewBox="0 0 24 24"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/> <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol><symbol id="i-library" viewBox="0 0 24 24"><path d="m16 6 4 14"/> <path d="M12 6v14"/> <path d="M8 8v12"/> <path d="M4 4v16"/></symbol><symbol id="i-log-out" viewBox="0 0 24 24"><path d="m16 17 5-5-5-5"/> <path d="M21 12H9"/> <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/></symbol><symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 5h16"/> <path d="M4 12h16"/> <path d="M4 19h16"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/> <path d="M12 5v14"/></symbol><symbol id="i-scroll-text" viewBox="0 0 24 24"><path d="M15 12h-5"/> <path d="M15 8h-5"/> <path d="M19 17V5a2 2 0 0 0-2-2H4"/> <path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/> <circle cx="11" cy="11" r="8"/></symbol><symbol id="i-settings" viewBox="0 0 24 24"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/> <circle cx="12" cy="12" r="3"/></symbol><symbol id="i-trash-2" viewBox="0 0 24 24"><path d="M10 11v6"/> <path d="M14 11v6"/> <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/> <path d="M3 6h18"/> <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol><symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 3v12"/> <path d="m17 8-5-5-5 5"/> <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></symbol><symbol id="i-workflow" viewBox="0 0 24 24"><rect width="8" height="8" x="3" y="3" rx="2"/> <path d="M7 11v4a2 2 0 0 0 2 2h4"/> <rect width="8" height="8" x="13" y="13" rx="2"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/> <path d="m6 6 12 12"/></symbol><symbol id="i-book-open" viewBox="0 0 24 24"><path d="M12 7v14"/> <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></symbol><symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"/></symbol><symbol id="i-message-square" viewBox="0 0 24 24"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/></symbol></svg>
 <a class="skip-link" href="#main">Skip to library</a>
+{% include 'icons.html' %}
 <div class="shell">
-  <button id="sidebar-backdrop" class="sidebar-backdrop" aria-label="Close navigation" hidden></button>
-  <aside id="sidebar" class="sidebar" aria-label="Library navigation">
-    <a href="/" class="brand"><span class="brand-mark"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#1c1c1c"/><g stroke="#f5f5f5" stroke-linecap="round" stroke-width="3.4"><path d="M8 10.5h16"/><path d="M8 16h10.5"/><path d="M8 21.5h5.5"/></g></svg></span><span><strong>Workbench</strong><span class="brand-sub">private library</span></span></a>
-    <button id="quick-capture" class="secondary wide"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg> Quick capture</button>
-    <nav class="nav-section" aria-label="Main">
-      <button data-view="inspirations" class="nav-item"><svg class="icon" aria-hidden="true"><use href="#i-image"></use></svg> Inspirations <span data-count="inspiration">0</span></button>
-      <button data-view="workflow" class="nav-item"><svg class="icon" aria-hidden="true"><use href="#i-workflow"></use></svg> My workflow<span class="count-slot"></span></button>
-      <button data-view="skills" class="nav-item"><svg class="icon" aria-hidden="true"><use href="#i-scroll-text"></use></svg> Skills<span class="count-slot"></span></button>
-    </nav>
-    <div class="section-label">KEEP</div>
-    <nav class="nav-section" aria-label="Library">
-      <button data-view="resources" class="nav-item"><svg class="icon" aria-hidden="true"><use href="#i-book-open"></use></svg> Resources <span data-count="resource">0</span></button>
-      <button data-view="prompts" class="nav-item"><svg class="icon" aria-hidden="true"><use href="#i-message-square"></use></svg> Prompts <span data-count="prompt">0</span></button>
-      <button data-view="notes" class="nav-item"><svg class="icon" aria-hidden="true"><use href="#i-file-text"></use></svg> Notes <span data-count="note">0</span></button>
-      <button data-view="tools" class="nav-item"><svg class="icon" aria-hidden="true"><use href="#i-wrench"></use></svg> Tools <span data-count="tool">0</span></button>
+  <aside class="sidebar" aria-label="Library navigation">
+    <a href="/" class="brand"><img src="/static/favicon.svg?v=2" alt="" width="28" height="28">Workbench</a>
+    <nav aria-label="Library">
+      <button type="button" data-view="everything" class="nav-item">{{ icon('grid') }}Everything<span data-count="total"></span></button>
+      <button type="button" data-view="inbox" class="nav-item">{{ icon('inbox') }}Inbox<span data-count="inbox"></span></button>
+      <hr>
+      {% for view, kind, label, glyph in kinds %}<button type="button" data-view="{{ view }}" data-kind="{{ kind }}" class="nav-item">{{ icon(glyph) }}{{ label }}<span data-count="{{ kind }}"></span></button>
+      {% endfor %}<hr>
+      <button type="button" data-view="projects" class="nav-item">{{ icon('folder') }}Projects</button>
+      <button type="button" data-view="workflow" class="nav-item">{{ icon('workflow') }}My workflow</button>
+      <button type="button" data-view="skills" class="nav-item">{{ icon('scroll-text') }}Skills</button>
     </nav>
     <div class="sidebar-bottom">
-      <div class="section-label">MORE</div>
-      <button data-view="inbox" class="nav-item"><svg class="icon" aria-hidden="true"><use href="#i-inbox"></use></svg> Inbox <span data-count="inbox">0</span></button>
-      <button data-view="projects" class="nav-item"><svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg> Projects<span class="count-slot"></span></button>
-      <button data-view="archive" class="nav-item"><svg class="icon" aria-hidden="true"><use href="#i-archive"></use></svg> Archive <span data-count="archived">0</span></button>
-      <button id="settings" class="nav-item"><svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg> Settings &amp; backups<span class="count-slot"></span></button>
-      <div class="sidebar-footer"><span id="connection-status" class="connection-status" role="status">Ready</span><button id="logout" class="icon-button" aria-label="Sign out" title="Sign out"><svg class="icon" aria-hidden="true"><use href="#i-log-out"></use></svg></button></div>
+      <button type="button" data-view="archive" class="nav-item">{{ icon('archive') }}Archive<span data-count="archived"></span></button>
+      <button type="button" data-action="settings" class="nav-item">{{ icon('settings') }}Settings</button>
     </div>
   </aside>
   <div class="workspace">
-    <header class="topbar"><button id="menu-toggle" class="icon-button mobile-menu" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-menu"></use></svg></button><span id="crumb" class="crumb">Inspirations</span><label id="search-box" class="search-box"><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg><input id="search" type="search" placeholder="Search this view…" aria-label="Search this view" autocomplete="off"></label></header>
-    <main id="main" tabindex="-1"><div id="page" class="page"></div></main>
+    <header class="topbar">
+      <label class="search-box">{{ icon('search') }}<input id="search" type="search" placeholder="Search everything" aria-label="Search titles, descriptions, links and tags" autocomplete="off" enterkeyhint="search"><kbd>/</kbd></label>
+      <button type="button" id="search-cancel" class="text-button" data-action="close-search">Cancel</button>
+      <button type="button" id="add" class="primary" data-action="capture">{{ icon('plus') }}<span>Add</span></button>
+    </header>
+    <main id="main" tabindex="-1">
+      <nav id="kind-tabs" class="kind-tabs" aria-label="Types">
+        <button type="button" data-view="everything">All</button>
+        {% for view, kind, label, glyph in kinds %}<button type="button" data-view="{{ view }}" data-kind="{{ kind }}">{{ icon(glyph) }}{{ label }}</button>
+        {% endfor %}
+      </nav>
+      <div id="page" class="page"></div>
+    </main>
   </div>
+  <nav class="tab-bar" aria-label="Main">
+    <button type="button" data-view="everything" data-tab="library">{{ icon('grid') }}Library</button>
+    <button type="button" data-view="inbox">{{ icon('inbox') }}Inbox<span class="badge" data-count="inbox"></span></button>
+    <button type="button" id="quick-capture" class="tab-add" data-action="capture" aria-label="Add">{{ icon('plus') }}</button>
+    <button type="button" data-action="search" data-tab="search">{{ icon('search') }}Search</button>
+    <button type="button" data-action="more" data-tab="more" aria-haspopup="dialog">{{ icon('more') }}More</button>
+  </nav>
 </div>
-<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<p id="connection-status" class="sr-only" role="status"></p>
+<div id="toast" class="toast" role="status" aria-live="polite" popover="manual"></div>
 
-<dialog id="capture-dialog" class="editor-dialog" aria-labelledby="capture-dialog-title"><form id="capture-form"><div class="dialog-header"><h2 id="capture-dialog-title">Quick capture</h2><button type="button" class="icon-button" data-close="capture-dialog" aria-label="Close quick capture"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg></button></div><div class="segmented" role="group" aria-label="Capture type" id="capture-types"><button type="button" data-capture-kind="note" aria-pressed="false">Note</button><button type="button" data-capture-kind="resource" aria-pressed="false">Link</button><button type="button" data-capture-kind="prompt" aria-pressed="false">Prompt</button><button type="button" data-capture-kind="tool" aria-pressed="false">Tool</button></div><div id="capture-fields"></div><p id="capture-error" class="form-error" role="alert" hidden></p><div class="dialog-footer"><button type="button" class="secondary" data-close="capture-dialog">Cancel</button><button id="capture-submit" type="submit" class="primary">Save note</button></div></form></dialog>
+<dialog id="more-dialog" class="more-dialog" aria-label="More">
+  <button type="button" data-view="projects" class="nav-item">{{ icon('folder') }}Projects</button>
+  <button type="button" data-view="workflow" class="nav-item">{{ icon('workflow') }}My workflow</button>
+  <button type="button" data-view="skills" class="nav-item">{{ icon('scroll-text') }}Skills</button>
+  <button type="button" data-view="archive" class="nav-item">{{ icon('archive') }}Archive<span data-count="archived"></span></button>
+  <hr>
+  <button type="button" data-action="settings" class="nav-item">{{ icon('settings') }}Settings</button>
+  <button type="button" data-action="logout" class="nav-item">{{ icon('log-out') }}Sign out</button>
+</dialog>
 
-<dialog id="upload-dialog" class="wide-dialog" aria-labelledby="upload-title"><div class="dialog-header"><h2 id="upload-title">Add screenshots</h2><button type="button" class="icon-button" data-close="upload-dialog" aria-label="Close screenshot upload"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg></button></div><div class="dialog-body"><div id="dropzone" class="dropzone" tabindex="0" role="group" aria-label="Screenshot upload"><strong>Drop or paste a screenshot</strong><p>PNG, JPEG, HEIC, HEIF, TIFF, WebP, GIF, BMP or AVIF.<br>Up to 25 MiB and 40 megapixels each. Animated images use their first frame.</p><input id="upload-files" type="file" accept="image/*,.heic,.heif,.tif,.tiff,.avif" multiple aria-label="Choose screenshots" aria-describedby="upload-error"></div><div id="upload-queue" class="upload-queue" aria-live="polite"></div><details class="optional-details"><summary>Project (optional)</summary><div class="details-fields"><label for="upload-project">Project</label><div class="project-picker"><select id="upload-project" data-project-select><option value="">No project</option></select><button type="button" class="secondary" data-action="new-project" data-project-target="upload-project">New project</button></div></div></details><p id="upload-error" class="form-error" role="alert" hidden></p></div><div class="dialog-footer"><button type="button" class="secondary" data-close="upload-dialog">Cancel</button><button type="button" id="upload-submit" class="primary" disabled>Save screenshots</button></div></dialog>
+<dialog id="capture-dialog" class="editor-dialog" aria-labelledby="capture-dialog-title"><form id="capture-form">
+  <div class="dialog-header"><h2 id="capture-dialog-title">Add to Workbench</h2>{{ close('capture-dialog', 'Close') }}</div>
+  <div class="kind-options" role="group" aria-label="What are you adding?" id="capture-types">
+    <button type="button" class="kind-option" data-kind="resource" data-capture-kind="resource" aria-pressed="false">{{ icon('link') }}Link</button>
+    <button type="button" class="kind-option" data-kind="note" data-capture-kind="note" aria-pressed="false">{{ icon('file-text') }}Note</button>
+    <button type="button" class="kind-option" data-kind="prompt" data-capture-kind="prompt" aria-pressed="false">{{ icon('message-square') }}Prompt</button>
+    <button type="button" class="kind-option" data-kind="tool" data-capture-kind="tool" aria-pressed="false">{{ icon('wrench') }}Tool</button>
+    <button type="button" class="kind-option" data-kind="inspiration" data-action="upload">{{ icon('image') }}Screenshot</button>
+  </div>
+  <div id="capture-fields"></div>
+  <p id="capture-error" class="form-error" role="alert" hidden></p>
+  <div class="dialog-footer"><button type="button" class="secondary" data-close="capture-dialog">Cancel</button><button id="capture-submit" type="submit" class="primary">Save note</button></div>
+</form></dialog>
 
-<dialog id="viewer-dialog" class="viewer" aria-labelledby="viewer-title"><div class="dialog-header"><h2 id="viewer-title"></h2><button class="icon-button" data-close="viewer-dialog" aria-label="Close screenshot"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg></button></div><div class="viewer-toolbar"><button class="secondary" id="viewer-zoom" type="button">Actual size</button><button class="secondary" id="viewer-edit" type="button">Edit details</button><button class="secondary" id="viewer-download" type="button">Download .md</button><a class="secondary button-link" id="viewer-source" target="_blank" rel="noopener noreferrer" hidden>Open website</a></div><div class="viewer-viewport" id="viewer-viewport"></div><p id="viewer-about" class="viewer-about" hidden></p><p id="viewer-meta" class="field-hint"></p><p class="field-hint">Click the image to toggle actual size.</p></dialog>
+<dialog id="upload-dialog" aria-labelledby="upload-title">
+  <div class="dialog-header"><h2 id="upload-title">Add screenshots</h2>{{ close('upload-dialog', 'Close screenshot upload') }}</div>
+  <div id="dropzone" class="dropzone" tabindex="0" role="group" aria-label="Screenshot upload">
+    {{ icon('image') }}<strong>Drop, paste or choose</strong>
+    <label class="secondary button-link" for="upload-files">Choose images</label>
+    <input id="upload-files" class="sr-only" type="file" accept="image/*,.heic,.heif,.tif,.tiff,.avif" multiple aria-label="Choose screenshots" aria-describedby="upload-error upload-limits">
+    <small id="upload-limits">Any common image format, up to 25 MiB each</small>
+  </div>
+  <div id="upload-queue" class="upload-queue" aria-live="polite"></div>
+  <div class="field"><label for="upload-project">Project</label><div class="project-picker"><select id="upload-project" data-project-select><option value="">No project</option></select><button type="button" class="secondary" data-action="new-project" data-project-target="upload-project">New project</button></div></div>
+  <p id="upload-error" class="form-error" role="alert" hidden></p>
+  <div class="dialog-footer"><button type="button" class="secondary" data-close="upload-dialog">Cancel</button><button type="button" id="upload-submit" class="primary" disabled>Save screenshots</button></div>
+</dialog>
 
-<dialog id="entry-dialog" class="editor-dialog" aria-labelledby="entry-dialog-title"><form id="entry-form"><div class="dialog-header"><h2 id="entry-dialog-title">Add note</h2><button type="button" class="icon-button" data-close="entry-dialog" aria-label="Close editor"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg></button></div><div id="entry-fields"></div><p id="entry-error" class="form-error" role="alert" hidden></p><div class="dialog-footer"><button type="button" id="entry-archive" class="text-button" hidden>Archive</button><button type="button" id="entry-download" class="text-button" hidden>Download .md</button><span class="spacer"></span><button type="button" class="secondary" data-close="entry-dialog">Cancel</button><button type="submit" id="entry-submit" class="primary">Save note</button></div></form></dialog>
+<dialog id="viewer-dialog" class="viewer" aria-labelledby="viewer-title">
+  <button type="button" class="viewer-viewport" id="viewer-viewport" aria-label="Switch between fitted and actual size"></button>
+  <div class="viewer-side">
+    <div class="viewer-top"><span id="viewer-kind"></span>{{ close('viewer-dialog', 'Close screenshot') }}</div>
+    <h2 id="viewer-title"></h2>
+    <p id="viewer-about" class="viewer-about" hidden></p>
+    <p id="viewer-meta" class="viewer-meta"></p>
+    <div class="viewer-actions"><a class="primary button-link" id="viewer-source" target="_blank" rel="noopener noreferrer" hidden>Open website</a><button class="secondary" id="viewer-edit" type="button">{{ icon('pencil') }}Edit</button><button class="secondary" id="viewer-download" type="button">{{ icon('download') }}Markdown</button></div>
+  </div>
+</dialog>
 
-<dialog id="settings-dialog" class="settings-dialog" aria-labelledby="settings-title"><div class="dialog-header"><h2 id="settings-title">Settings &amp; backups</h2><button class="icon-button" data-close="settings-dialog" aria-label="Close settings"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg></button></div><div class="dialog-body"><section class="settings-section"><h3>Appearance</h3><p class="description">Page and sidebar tones. Saved with the library, so it follows you between devices.</p><div class="theme-row"><span class="theme-label">Page</span><div class="swatches" role="radiogroup" aria-label="Page background"><button type="button" class="swatch" data-canvas="ink" role="radio" aria-checked="false" aria-label="Ink"><span class="swatch-chip"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg></span><span class="swatch-name">Ink</span></button><button type="button" class="swatch" data-canvas="charcoal" role="radio" aria-checked="false" aria-label="Charcoal"><span class="swatch-chip"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg></span><span class="swatch-name">Charcoal</span></button><button type="button" class="swatch" data-canvas="graphite" role="radio" aria-checked="false" aria-label="Graphite"><span class="swatch-chip"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg></span><span class="swatch-name">Graphite</span></button><button type="button" class="swatch" data-canvas="slate" role="radio" aria-checked="false" aria-label="Slate"><span class="swatch-chip"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg></span><span class="swatch-name">Slate</span></button></div></div><div class="theme-row"><span class="theme-label">Sidebar</span><div class="swatches" role="radiogroup" aria-label="Sidebar tone"><button type="button" class="swatch" data-sidebar="void" role="radio" aria-checked="false" aria-label="Void"><span class="swatch-chip"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg></span><span class="swatch-name">Void</span></button><button type="button" class="swatch" data-sidebar="dim" role="radio" aria-checked="false" aria-label="Shadow"><span class="swatch-chip"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg></span><span class="swatch-name">Shadow</span></button><button type="button" class="swatch" data-sidebar="charcoal" role="radio" aria-checked="false" aria-label="Coal"><span class="swatch-chip"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg></span><span class="swatch-name">Coal</span></button><button type="button" class="swatch" data-sidebar="graphite" role="radio" aria-checked="false" aria-label="Ash"><span class="swatch-chip"><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg></span><span class="swatch-name">Ash</span></button></div></div></section><section class="settings-section"><h3>AI model</h3><p class="description">Describes saved links and sorts captured pages. Use any service or gateway with an OpenAI-compatible API. The page text and screenshot are sent to it.</p><form id="model-form"><label for="model-url">API address</label><input id="model-url" name="url" type="url" maxlength="2000" placeholder="https://api.example.com/v1" autocomplete="off" required><label for="model-name">Model</label><input id="model-name" name="name" maxlength="300" placeholder="The model's exact name" autocomplete="off" spellcheck="false" required><label for="model-key">API key</label><input id="model-key" name="key" type="password" maxlength="4000" autocomplete="off"><label for="model-about">About you (optional)</label><textarea id="model-about" name="about" rows="2" maxlength="1000" placeholder="I build web apps with Python. Helps the model say why a page is useful to you."></textarea><div class="button-row"><button class="secondary" type="submit" id="model-save">Test and save</button><button class="text-button" type="button" id="model-remove" hidden>Turn AI off</button></div><p id="model-result" class="field-hint" role="status"></p></form></section><section class="settings-section"><h3>Your data, portable</h3><p class="description">The ZIP includes entries, projects, Markdown files and screenshots. JSON contains the structured library; use ZIP when images move to another server.</p><div class="button-row"><a href="/api/export?format=zip" class="secondary button-link">Download full ZIP</a><a href="/api/export" class="secondary button-link">Download JSON</a></div></section><section class="settings-section"><h3>Capture from other devices</h3><p class="description">The browser extension and the iPhone Shortcut sign in with a key. A key can only add items and sort what it added. Give each device its own, so you can revoke one without the others.</p><ul id="capture-keys" class="key-list"></ul><form id="capture-key-form"><label for="capture-key-name">Device name</label><div class="key-row"><input id="capture-key-name" name="name" maxlength="60" placeholder="e.g. Chrome on my Mac" autocomplete="off" required><button class="secondary" type="submit">Create key</button></div></form><div id="capture-key-new" hidden><label for="capture-key-value">New key. It is shown once.</label><div class="key-row"><input id="capture-key-value" readonly><button type="button" class="secondary" id="capture-key-copy">Copy key</button></div></div><p id="capture-key-result" class="field-hint" role="status"></p></section><section class="settings-section"><h3>Import material</h3><p class="description">Import an exported JSON/ZIP library or a Markdown file. Existing entry IDs are skipped, never overwritten.</p><form id="import-form"><label for="import-file">Choose a file</label><input id="import-file" name="file" type="file" accept=".json,.zip,.md" required><button class="secondary" type="submit">Import into library</button><p id="import-result" class="field-hint" role="status"></p></form></section><section class="settings-section"><h3>Change password</h3><p class="description">At least 12 characters. Other signed-in sessions will be revoked.</p><form id="password-form"><label for="current-password">Current password</label><input id="current-password" name="current_password" type="password" autocomplete="current-password" required><label for="new-password">New password</label><input id="new-password" name="new_password" type="password" autocomplete="new-password" minlength="12" required><label for="confirm-password">Confirm new password</label><input id="confirm-password" name="confirm_password" type="password" autocomplete="new-password" minlength="12" required><p id="password-result" class="field-hint" role="status"></p><button class="secondary" type="submit">Update password</button></form></section></div><div class="dialog-footer"><button class="primary" data-close="settings-dialog">Done</button></div></dialog>
+<dialog id="entry-dialog" class="editor-dialog" aria-labelledby="entry-dialog-title"><form id="entry-form">
+  <div class="dialog-header"><h2 id="entry-dialog-title">Add note</h2>{{ close('entry-dialog', 'Close editor') }}</div>
+  <div id="entry-fields"></div>
+  <p id="entry-error" class="form-error" role="alert" hidden></p>
+  <div class="dialog-footer"><button type="button" id="entry-archive" class="text-button" hidden>Archive</button><button type="button" id="entry-download" class="text-button" hidden>Markdown</button><span class="spacer"></span><button type="button" class="secondary" data-close="entry-dialog">Cancel</button><button type="submit" id="entry-submit" class="primary">Save note</button></div>
+</form></dialog>
 
-<dialog id="confirm-dialog" class="compact-dialog" aria-labelledby="confirm-title"><div class="dialog-header"><h2 id="confirm-title">Discard changes?</h2></div><div class="dialog-body"><p id="confirm-message" class="description"></p></div><div class="dialog-footer"><button id="confirm-cancel" class="secondary">Keep editing</button><button id="confirm-accept" class="primary">Discard</button></div></dialog>
+<dialog id="settings-dialog" class="settings-dialog" aria-labelledby="settings-title">
+  <div class="settings-nav">
+    <h2 id="settings-title">Settings</h2>
+    <nav aria-label="Settings sections">
+      {% for section, label, glyph in [('appearance', 'Appearance', 'palette'), ('ai', 'AI model', 'sparkles'), ('devices', 'Devices', 'devices'), ('data', 'Your data', 'database'), ('account', 'Account', 'user')] %}<button type="button" class="nav-item" data-section="{{ section }}">{{ icon(glyph) }}{{ label }}</button>
+      {% endfor %}
+    </nav>
+  </div>
+  {{ close('settings-dialog', 'Close settings') }}
+  <div class="settings-panels">
+    <section data-panel="appearance" aria-labelledby="panel-appearance">
+      <h3 id="panel-appearance">Appearance</h3>
+      <div class="field"><span class="label" id="mode-label">Mode</span>
+        <div class="mode-options" role="group" aria-labelledby="mode-label">
+          {% for value, label in [('system', 'Match device'), ('light', 'Light'), ('dark', 'Dark'), ('black', 'Black')] %}<button type="button" class="mode-option" data-mode="{{ value }}" aria-pressed="false"><span class="mode-preview" aria-hidden="true"><i></i><i></i><i></i></span>{{ label }}</button>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="field"><span class="label" id="hue-label">Background colour</span>
+        <div class="hue-options" role="group" aria-labelledby="hue-label">
+          {% for value, label in [(0, 'Rose'), (30, 'Clay'), (60, 'Amber'), (90, 'Olive'), (120, 'Moss'), (150, 'Green'), (180, 'Teal'), (210, 'Lagoon'), (240, 'Blue'), (270, 'Indigo'), (300, 'Violet'), (330, 'Plum')] %}<button type="button" class="hue-option" data-hue="{{ value }}" aria-label="{{ label }}" title="{{ label }}" aria-pressed="false">{{ icon('check') }}</button>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="field"><span class="label" id="tint-label">Strength</span>
+        <div class="segmented" role="group" aria-labelledby="tint-label">
+          {% for value, label in [('none', 'None'), ('soft', 'Soft'), ('medium', 'Medium'), ('strong', 'Strong')] %}<button type="button" data-tint="{{ value }}" aria-pressed="false">{{ label }}</button>
+          {% endfor %}
+        </div>
+      </div>
+      <p class="description">Saved with your library, so every device looks the same.</p>
+    </section>
 
-<dialog id="project-dialog" class="compact-dialog" aria-labelledby="project-dialog-title"><form id="project-form"><div class="dialog-header"><h2 id="project-dialog-title">New project</h2><button type="button" class="icon-button" data-close="project-dialog" aria-label="Close project"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg></button></div><div class="field"><label for="project-name">Project name</label><input id="project-name" name="name" maxlength="300" required aria-describedby="project-error" autocomplete="off"></div><p id="project-error" class="form-error" role="alert" hidden></p><div class="dialog-footer"><button type="button" class="secondary" data-close="project-dialog">Cancel</button><button type="submit" id="project-submit" class="primary">Create project</button></div></form></dialog><input id="note-import" type="file" accept=".md,.markdown,.mdown,.mkd,.txt,text/markdown,text/plain" multiple hidden>
-</body></html>
+    <section data-panel="ai" aria-labelledby="panel-ai" hidden>
+      <h3 id="panel-ai">AI model</h3>
+      <p class="description">Describes your links and sorts the pages you save. Any service with an OpenAI-compatible API works. It receives the page text and screenshot.</p>
+      <form id="model-form">
+        <div class="field"><label for="model-url">API address</label><input id="model-url" name="url" type="url" maxlength="2000" placeholder="https://api.example.com/v1" autocomplete="off" required></div>
+        <div class="field"><label for="model-name">Model</label><input id="model-name" name="name" maxlength="300" placeholder="The model's exact name" autocomplete="off" spellcheck="false" required></div>
+        <div class="field"><label for="model-key">API key</label><input id="model-key" name="key" type="password" maxlength="4000" autocomplete="off"></div>
+        <div class="field"><label for="model-about">About you (optional)</label><textarea id="model-about" name="about" rows="2" maxlength="1000" placeholder="I build web apps with Python. Helps the model say why a page is useful to you."></textarea></div>
+        <div class="button-row"><button class="primary" type="submit" id="model-save">Test and save</button><button class="text-button" type="button" id="model-remove" hidden>Turn AI off</button></div>
+        <p id="model-result" class="form-result" role="status"></p>
+      </form>
+    </section>
+
+    <section data-panel="devices" aria-labelledby="panel-devices" hidden>
+      <h3 id="panel-devices">Devices</h3>
+      <p class="description">The browser extension and the iPhone Shortcut connect with a key. Give each device its own, so you can remove one without the others. The Android app does not need one.</p>
+      <ul id="capture-keys" class="key-list"></ul>
+      <form id="capture-key-form" class="field"><label for="capture-key-name">Connect a device</label><div class="key-row"><input id="capture-key-name" name="name" maxlength="60" placeholder="e.g. Chrome on my Mac" autocomplete="off" required><button class="primary" type="submit">Create key</button></div></form>
+      <div id="capture-key-new" class="key-new" hidden>
+        <p><strong>Paste these into the extension or Shortcut.</strong> The key is shown only once.</p>
+        <label for="capture-key-origin">Address</label><div class="key-row"><input id="capture-key-origin" readonly><button type="button" class="secondary" data-copy="capture-key-origin">{{ icon('copy') }}Copy</button></div>
+        <label for="capture-key-value">Key</label><div class="key-row"><input id="capture-key-value" readonly><button type="button" class="secondary" data-copy="capture-key-value">{{ icon('copy') }}Copy</button></div>
+      </div>
+      <p id="capture-key-result" class="form-result" role="status"></p>
+    </section>
+
+    <section data-panel="data" aria-labelledby="panel-data" hidden>
+      <h3 id="panel-data">Your data</h3>
+      <p class="description">The ZIP holds everything: items, projects, Markdown files and screenshots. The JSON file leaves the screenshots out.</p>
+      <div class="button-row"><a href="/api/export?format=zip" class="primary button-link">{{ icon('download') }}Download ZIP</a><a href="/api/export" class="secondary button-link">Download JSON</a></div>
+      <form id="import-form" class="settings-block"><label for="import-file">Import</label><p class="description">A Workbench ZIP or JSON file, or one Markdown file. Items you already have are never overwritten.</p><div class="key-row"><input id="import-file" name="file" type="file" accept=".json,.zip,.md" required><button class="secondary" type="submit">Import</button></div><p id="import-result" class="form-result" role="status"></p></form>
+    </section>
+
+    <section data-panel="account" aria-labelledby="panel-account" hidden>
+      <h3 id="panel-account">Account</h3>
+      <form id="password-form">
+        <p class="description">A new password signs out every other device.</p>
+        <input type="text" name="username" value="Workbench" autocomplete="username" hidden>
+        <div class="field"><label for="current-password">Current password</label><input id="current-password" name="current_password" type="password" autocomplete="current-password" required></div>
+        <div class="field"><label for="new-password">New password, at least 12 characters</label><input id="new-password" name="new_password" type="password" autocomplete="new-password" minlength="12" required></div>
+        <div class="field"><label for="confirm-password">New password again</label><input id="confirm-password" name="confirm_password" type="password" autocomplete="new-password" minlength="12" required></div>
+        <button class="primary" type="submit">Change password</button>
+        <p id="password-result" class="form-result" role="status"></p>
+      </form>
+      <div class="settings-block"><button type="button" class="secondary" data-action="logout">{{ icon('log-out') }}Sign out</button></div>
+    </section>
+  </div>
+</dialog>
+
+<dialog id="project-dialog" class="compact-dialog" aria-labelledby="project-dialog-title"><form id="project-form">
+  <div class="dialog-header"><h2 id="project-dialog-title">New project</h2>{{ close('project-dialog', 'Close project') }}</div>
+  <div class="field"><label for="project-name">Project name</label><input id="project-name" name="name" maxlength="300" required aria-describedby="project-error" autocomplete="off"></div>
+  <p id="project-error" class="form-error" role="alert" hidden></p>
+  <div class="dialog-footer"><button type="button" class="secondary" data-close="project-dialog">Cancel</button><button type="submit" id="project-submit" class="primary">Create project</button></div>
+</form></dialog>
+
+<dialog id="confirm-dialog" class="compact-dialog" aria-labelledby="confirm-title">
+  <div class="dialog-header"><h2 id="confirm-title"></h2></div>
+  <p id="confirm-message" class="description"></p>
+  <div class="dialog-footer"><button type="button" id="confirm-cancel" class="secondary">Cancel</button><button type="button" id="confirm-accept" class="primary"></button></div>
+</dialog>
+<input id="note-import" type="file" accept=".md,.markdown,.mdown,.mkd,.txt,text/markdown,text/plain" multiple hidden>
+</body>
+</html>
