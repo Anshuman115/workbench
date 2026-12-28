@@ -3,6 +3,7 @@ import json
 from http.client import HTTPException
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
+from uuid import uuid4
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -37,17 +38,19 @@ class Model:
 
     def ask(self, prompt, image=None):
         """Models that only read text refuse a picture, so they get the same question again without it."""
+        session = str(uuid4())
         if image:
             try:
-                return self.send([{'type':'text','text':prompt},{'type':'image_url','image_url':{'url':'data:image/jpeg;base64,' + image}}])
+                return self.send([{'type':'text','text':prompt},{'type':'image_url','image_url':{'url':'data:image/jpeg;base64,' + image}}], session)
             except ModelError as error:
                 if error.status in (None, 401, 403, 429):
                     raise
                 self.refused_image = True
-        return self.send(prompt)
+        return self.send(prompt, session)
 
-    def send(self, content):
-        headers = {'Content-Type':'application/json','User-Agent':'Workbench/1.0'}
+    def send(self, content, session):
+        """Some services refuse a request without a session ID, which must be the same for a whole conversation."""
+        headers = {'Content-Type':'application/json','User-Agent':'Workbench/1.0','X-Session-Id':session}
         if self.key:
             headers['Authorization'] = 'Bearer ' + self.key
         try:
